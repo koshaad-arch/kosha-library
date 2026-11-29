@@ -21,6 +21,27 @@ class IsbnHit {
 
   bool get ok => title.trim().isNotEmpty;
 
+  /// Tidies what the sources return: spacing, stray symbols, series tags, duplicate authors, 0 pages.
+  void tidy() {
+    String sp(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    title = sp(title).replaceAll(RegExp(r'^[*\s]+|[*\s]+$'), '');
+    final series = RegExp(r'\s*\(([^()]*#\s*[\d.]+)\)\s*$').firstMatch(title);
+    if (series != null) {
+      title = title.substring(0, series.start).trim();
+      subtitle = [subtitle, series.group(1)!].where((x) => x.trim().isNotEmpty).join(' · ');
+    }
+    if (title == title.toUpperCase() && title.length > 3) {
+      title = title.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
+    }
+    subtitle = sp(subtitle);
+    final seen = <String>{};
+    author = sp(author)
+        .split(RegExp(r',\s*'))
+        .where((a) => a.isNotEmpty && seen.add(a.split(' ').last.toLowerCase()))
+        .join(', ');
+    if (pages != null && pages! <= 0) pages = null;
+  }
+
   /// Fills gaps from another source.
   void absorb(IsbnHit o) {
     if (subtitle.isEmpty) subtitle = o.subtitle;
@@ -30,7 +51,7 @@ class IsbnHit {
     if (cover.isEmpty) cover = o.cover;
     if (subjects.isEmpty) subjects = o.subjects;
     year ??= o.year;
-    pages ??= o.pages;
+    if (pages == null || pages! <= 0) pages = o.pages;
   }
 }
 
@@ -70,6 +91,7 @@ class IsbnSources {
   static String _unescape(String s) => s
       .replaceAll('&amp;', '&')
       .replaceAll('&#39;', "'")
+      .replaceAll('&apos;', "'")
       .replaceAll('&quot;', '"')
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
@@ -245,10 +267,14 @@ class IsbnSources {
       found = more.whereType<IsbnHit>().where((h) => h.ok).toList();
     }
     if (found.isEmpty) return null;
+    for (final h in found) {
+      h.tidy();
+    }
     final best = found.first;
     for (final h in found.skip(1)) {
       best.absorb(h);
     }
+    best.tidy();
     return best;
   }
 }
