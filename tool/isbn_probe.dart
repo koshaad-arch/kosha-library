@@ -3,42 +3,38 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 
-Future<(int, Map?)> j(String u) async {
+const ua = {'User-Agent': 'Mozilla/5.0 (Linux; Android 16; SM-S901E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'Accept-Language': 'en-IN,en;q=0.9'};
+
+Future<(int, String, String)> page(String u) async {
   try {
-    final r = await http.get(Uri.parse(u), headers: {'User-Agent': 'KoshasLibrary/1.0 (Android)'}).timeout(const Duration(seconds: 20));
-    Map? m;
-    try { m = jsonDecode(r.body) as Map; } catch (_) {}
-    return (r.statusCode, m);
+    final r = await http.get(Uri.parse(u), headers: ua).timeout(const Duration(seconds: 25));
+    return (r.statusCode, r.body, r.request?.url.toString() ?? '');
   } catch (e) {
-    return (-1, null);
+    return (-1, '$e', '');
   }
 }
 
+String meta(String html, String prop) =>
+    RegExp('<meta[^>]+(?:property|name)=["\\\']$prop["\\\'][^>]+content=["\\\']([^"\\\']*)', caseSensitive: false).firstMatch(html)?.group(1) ?? '';
+
 Future<void> main() async {
-  final books = (jsonDecode(File('tool/sample_books.json').readAsStringSync()) as List)
-      .where((b) => (b['isbn'] ?? '').toString().length >= 10).toList();
-  final pick = [for (var i = 0; i < books.length; i += (books.length ~/ 20).clamp(1, 99)) books[i]].take(20);
-  final tally = <String, int>{};
-  for (final b in pick) {
-    final isbn = b['isbn'].toString();
-    final res = <String>[];
-    final g1 = await j('https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn');
-    final g1n = (g1.$2?['totalItems'] ?? 0) as int;
-    res.add('G ${g1.$1}/${g1n}${g1.$1 != 200 ? ' ${jsonEncode(g1.$2?['error']?['message'] ?? '').substring(0, 0)}' : ''}');
-    final g2 = await j('https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&country=IN');
-    res.add('G-IN ${g2.$1}/${g2.$2?['totalItems'] ?? 0}');
-    final o1 = await j('https://openlibrary.org/api/books?bibkeys=ISBN:$isbn&format=json&jscmd=data');
-    res.add('OLapi ${o1.$1}/${o1.$2?.isNotEmpty == true ? 1 : 0}');
-    final o2 = await j('https://openlibrary.org/search.json?isbn=$isbn&fields=title,author_name&limit=1');
-    res.add('OLsearch ${o2.$1}/${o2.$2?['numFound'] ?? 0}');
-    final o3 = await j('https://openlibrary.org/isbn/$isbn.json');
-    res.add('OLisbn ${o3.$1}');
-    for (final r in res) {
-      final ok = RegExp(r' 200/[1-9]| 200$').hasMatch(' $r');
-      if (ok) tally[r.split(' ').first] = (tally[r.split(' ').first] ?? 0) + 1;
-    }
-    print('ISBN $isbn ${b['t']} :: ${res.join(' | ')}');
-    if (g1.$1 != 200) print('   google said: ${g1.$2?['error']?['message']}');
+  final isbns = ['9798246949092', '9781635350418', '9788196525651', '9780552169592', '9789395624268', '9781464230837', '9780008539047', '9781471172397', '9780099134015', '9781781257654', '9789388369152', '9788184000665'];
+  var gr = 0, gb = 0;
+  for (final i in isbns) {
+    final g = await page('https://www.goodreads.com/book/isbn/$i');
+    final ld = RegExp(r'<script type="application/ld\+json">([\s\S]*?)</script>').firstMatch(g.$2)?.group(1) ?? '';
+    String t = meta(g.$2, 'og:title'), a = '', pages = '';
+    try {
+      final m = jsonDecode(ld) as Map;
+      t = (m['name'] ?? t).toString();
+      a = ((m['author'] as List?) ?? []).map((x) => x['name']).join(', ');
+      pages = '${m['numberOfPages'] ?? ''}';
+    } catch (_) {}
+    if (g.$1 == 200 && t.isNotEmpty && !t.toLowerCase().contains('search')) gr++;
+    final b = await page('https://books.google.com/books?vid=ISBN$i&hl=en');
+    final bt = meta(b.$2, 'og:title');
+    if (b.$1 == 200 && bt.isNotEmpty) gb++;
+    print('ISBN $i\n   GR ${g.$1} "$t" by $a p=$pages img=${meta(g.$2, 'og:image').isNotEmpty} final=${g.$3.length > 70 ? g.$3.substring(0, 70) : g.$3}\n   GB ${b.$1} "$bt" desc=${meta(b.$2, 'og:description').length} img=${meta(b.$2, 'og:image').isNotEmpty}');
   }
-  print('TALLY found-by-source of ${pick.length}: $tally');
+  print('TALLY goodreads=$gr/${isbns.length} googlebooks-web=$gb/${isbns.length}');
 }
