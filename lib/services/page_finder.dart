@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/book.dart';
+import 'isbn_sources.dart';
 
 /// Looks up a book's real printed page count: Google Books (ISBN) → Open Library (ISBN)
 /// → Open Library search (title + author) → Google Books search.
@@ -26,6 +27,14 @@ class PageFinder {
   static Future<(int?, String)> find(Book b) async {
     var cats = '';
     final isbn = b.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
+    if (isbn.length == 10 || isbn.length == 13) {
+      final h = await IsbnSources.lookup(isbn);
+      if (h != null) {
+        cats = h.subjects;
+        final p = _ok(h.pages);
+        if (p != null) return (p, cats);
+      }
+    }
     if (isbn.isNotEmpty) {
       final g = await _getJ(Uri.https('www.googleapis.com', '/books/v1/volumes', {'q': 'isbn:$isbn'}));
       for (final it in (g?['items'] as List?) ?? []) {

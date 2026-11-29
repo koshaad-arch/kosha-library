@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/book.dart';
+import 'isbn_sources.dart';
 import 'library_store.dart';
 
 /// A book found online, before it is added to the shelf.
@@ -54,12 +55,26 @@ class BookLookup {
     return n.length == 13 && (n.startsWith('978') || n.startsWith('979')) || n.length == 10;
   }
 
+  /// Looks the ISBN up in Open Library, Google Books (web page + API) and Goodreads
+  /// at the same time and combines what they know.
   static Future<List<FoundBook>> byIsbn(String raw) async {
     final isbn = LibraryStore.normIsbn(raw);
-    final g = await _google('isbn:$isbn', fallbackIsbn: isbn);
-    if (g.isNotEmpty) return g.take(3).toList();
-    final o = await _openLibraryIsbn(isbn);
-    return o == null ? [] : [o];
+    final h = await IsbnSources.lookup(isbn);
+    if (h == null) return [];
+    return [
+      FoundBook(
+        title: h.title,
+        subtitle: h.subtitle,
+        author: h.author,
+        publisher: h.publisher,
+        isbn: isbn,
+        description: h.description,
+        coverUrl: h.cover,
+        genre: guessGenre('${h.subjects} ${h.title}'),
+        year: h.year,
+        pages: h.pages,
+      ),
+    ];
   }
 
   static Future<List<FoundBook>> search(String text) async {
