@@ -11,7 +11,19 @@ void main() {
       .map((e) => Book.fromJson(Map<String, dynamic>.from(e as Map)))
       .toList();
   final pool = all.where((b) => b.status == ReadStatus.tbr).toList();
+  final sw = Stopwatch()..start();
   final plan = TbrPlanner.plan(pool, perMonth: 7, start: DateTime(2026, 12));
+  print('TBR time ${sw.elapsedMilliseconds} ms for ${pool.length} books');
+  // stress: every book in the list, three times over, at each pace
+  final big = [
+    for (var r = 0; r < 3; r++)
+      for (final b in all) Book.fromJson({...b.toJson(), 'id': '${b.id}-$r', 'status': 'tbr'}),
+  ];
+  for (final per in [2, 7, 15]) {
+    sw.reset();
+    final p = TbrPlanner.plan(big, perMonth: per);
+    print('TBR stress ${big.length} books @ $per/month -> ${p.values.fold<int>(0, (s, v) => s + v.length)} planned in ${sw.elapsedMilliseconds} ms');
+  }
   final byId = {for (final b in pool) b.id: b};
   var n = 0;
   for (final e in plan.entries) {

@@ -113,54 +113,61 @@ class TbrPlanner {
   }
 
   /// Returns month key → book ids, starting at [start] (defaults to this month).
+  /// Everything about each book is worked out once up front, so this runs in a
+  /// few milliseconds even for hundreds of books.
   static Map<String, List<String>> plan(List<Book> pool, {int perMonth = 7, DateTime? start}) {
-    final books = [...pool]..sort((a, b) => _mix(a.title).compareTo(_mix(b.title)));
-    final done = <String>{};
+    final books = [
+      for (final b in pool)
+        _B(b.id, b.genre, weight(b), family(b), season(b), seriesOf(b), _habit(b), _mix(b.title)),
+    ]..sort((a, b) => a.mix.compareTo(b.mix));
+    // each series' books in reading order
+    final series = <int, List<_B>>{};
+    for (final b in books) {
+      if (b.ser != null) series.putIfAbsent(b.ser!.$1, () => []).add(b);
+    }
+    for (final l in series.values) {
+      l.sort((a, b) => a.ser!.$2.compareTo(b.ser!.$2));
+    }
+
     final out = <String, List<String>>{};
     var key = keyOf(start ?? DateTime.now());
     final budget = perMonth.toDouble();
+    var left = books.length;
     var guard = 0;
 
-    while (done.length < books.length && guard++ < 240) {
+    while (left > 0 && guard++ < 360) {
       final month = dateOf(key).month;
-      final pick = <Book>[];
+      final pick = <_B>[];
       var w = 0.0, longs = 0;
       final fams = <String, int>{};
       final seriesUsed = <int>{};
-      final heldBack = books.where((b) => !done.contains(b.id) && season(b) != null).length;
-      final onlySeasonLeft = heldBack == books.length - done.length;
+      final onlySeasonLeft = books.every((b) => b.done || b.season != null);
 
-      bool ok(Book b, {bool force = false}) {
-        if (done.contains(b.id)) return false;
-        final s = season(b);
-        if (s != null && s != month && !onlySeasonLeft) return false;
-        final sr = seriesOf(b);
+      bool ok(_B b, {bool force = false}) {
+        if (b.done) return false;
+        if (b.season != null && b.season != month && !onlySeasonLeft) return false;
+        final sr = b.ser;
         if (sr != null) {
           if (seriesUsed.contains(sr.$1)) return false;
-          for (final o in books) {
-            if (done.contains(o.id) || o.id == b.id) continue;
-            final os = seriesOf(o);
-            if (os != null && os.$1 == sr.$1 && os.$2 < sr.$2) return false;
-          }
+          if (!identical(series[sr.$1]!.firstWhere((x) => !x.done), b)) return false;
         }
-        if (weight(b) > 1 && longs >= 1 && !force) return false;
+        if (b.w > 1 && longs >= 1 && !force) return false;
         return true;
       }
 
-      void take(Book b) {
+      void take(_B b) {
         pick.add(b);
-        done.add(b.id);
-        w += weight(b);
-        fams.update(family(b), (v) => v + 1, ifAbsent: () => 1);
-        final sr = seriesOf(b);
-        if (sr != null) seriesUsed.add(sr.$1);
-        if (weight(b) > 1) longs++;
+        b.done = true;
+        left--;
+        w += b.w;
+        fams.update(b.fam, (v) => v + 1, ifAbsent: () => 1);
+        if (b.ser != null) seriesUsed.add(b.ser!.$1);
+        if (b.w > 1) longs++;
       }
 
-      // seasonal picks first
       var pinned = 0;
       for (final b in books) {
-        if (season(b) == month && ok(b, force: true) && pinned < 3) {
+        if (pinned < 3 && b.season == month && ok(b, force: true)) {
           take(b);
           pinned++;
         }
@@ -170,25 +177,24 @@ class TbrPlanner {
         if (r != null) take(r);
       }
       if (month == 1) {
-        final h = books.where((b) => _habit(b) && ok(b)).firstOrNull;
+        final h = books.where((b) => b.habit && ok(b)).firstOrNull;
         if (h != null) take(h);
       }
 
-      // one big book a month, two if they would otherwise pile up at the end
-      final left = books.where((b) => !done.contains(b.id) && weight(b) > 1).toList();
-      final restWeight = books.where((b) => !done.contains(b.id)).fold<double>(0, (s, b) => s + weight(b));
+      final bigLeft = books.where((b) => !b.done && b.w > 1).length;
+      final restWeight = books.where((b) => !b.done).fold<double>(0, (s, b) => s + b.w);
       final monthsLeft = (restWeight / budget).ceil().clamp(1, 1000);
-      final want = (left.length > monthsLeft && pinned == 0 ? 2 : 1) - longs;
+      final want = (bigLeft > monthsLeft && pinned == 0 ? 2 : 1) - longs;
       for (var i = 0; i < want; i++) {
-        final c = left.where((b) => ok(b, force: true)).firstOrNull;
+        final c = books.where((b) => b.w > 1 && ok(b, force: true)).firstOrNull;
         if (c != null) take(c);
       }
 
-      // fill with the genre this month has least of
       while (w < budget - 0.25) {
         final rem = <String, int>{};
+        _B? firstOf(String f) => books.where((b) => b.fam == f && ok(b)).firstOrNull;
         for (final b in books) {
-          if (ok(b)) rem.update(family(b), (v) => v + 1, ifAbsent: () => 1);
+          if (ok(b)) rem.update(b.fam, (v) => v + 1, ifAbsent: () => 1);
         }
         if (rem.isEmpty) break;
         final f = rem.keys.reduce((a, b) {
@@ -196,7 +202,7 @@ class TbrPlanner {
           if (fa != fb) return fa < fb ? a : b;
           return rem[a]! >= rem[b]! ? a : b;
         });
-        take(books.firstWhere((b) => family(b) == f && ok(b)));
+        take(firstOf(f)!);
       }
 
       if (pick.isNotEmpty) out[key] = pick.map((b) => b.id).toList();
@@ -204,4 +210,15 @@ class TbrPlanner {
     }
     return out;
   }
+}
+
+class _B {
+  final String id, genre, fam;
+  final double w;
+  final int? season;
+  final (int, int)? ser;
+  final bool habit;
+  final int mix;
+  bool done = false;
+  _B(this.id, this.genre, this.w, this.fam, this.season, this.ser, this.habit, this.mix);
 }
