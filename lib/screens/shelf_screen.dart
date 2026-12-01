@@ -61,9 +61,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           sliver: SliverToBoxAdapter(
             child: Builder(builder: (context) {
-              final filtered = store.statusFilter != 'all' || store.query.isNotEmpty || store.genreFilter.isNotEmpty;
+              final filtered = store.filters.isNotEmpty || store.query.isNotEmpty || store.genreFilter.isNotEmpty;
               final what = [
-                if (store.statusFilter != 'all') LibraryStore.filterNames[store.statusFilter] ?? '',
+                if (store.filters.isNotEmpty) store.filterLabel,
                 store.genreFilter,
                 if (store.query.isNotEmpty) '“${store.query}”',
               ].where((x) => x.isNotEmpty).join(' · ');
@@ -76,6 +76,28 @@ class _ShelfScreenState extends State<ShelfScreen> {
                       style: const TextStyle(color: AppColors.mute),
                     ),
                   ),
+                  if (filtered && allBooks.isNotEmpty)
+                    PopupMenuButton<ReadStatus>(
+                      tooltip: 'Change all shown',
+                      icon: const Icon(Icons.edit_note),
+                      onSelected: (s) async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: Text('Mark ${allBooks.length} books as “${s.label}”?'),
+                            content: Text('This changes every book shown (${what.isEmpty ? 'all' : what}).'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Change them')),
+                            ],
+                          ),
+                        );
+                        if (ok == true) store.setStatusAll(allBooks, s);
+                      },
+                      itemBuilder: (_) => [
+                        for (final s in ReadStatus.values) PopupMenuItem(value: s, child: Text('Mark all shown as ${s.label}')),
+                      ],
+                    ),
                   if (filtered)
                     TextButton.icon(
                       onPressed: store.clearFilters,
@@ -95,7 +117,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                   textAlign: TextAlign.center, style: TextStyle(color: AppColors.mute)),
             ),
           )
-        else if (store.statusFilter == 'reviewed')
+        else if (store.filters.contains('reviewed'))
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             sliver: SliverList(
@@ -516,11 +538,17 @@ class _FilterBarState extends State<_FilterBar> {
                 children: chips
                     .map((c) => Padding(
                           padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text('${c.$2}  ${store.count(c.$1)}'),
-                            selected: store.statusFilter == c.$1,
-                            onSelected: (_) => store.setFilter(status: c.$1),
-                          ),
+                          child: c.$1 == 'all'
+                              ? ChoiceChip(
+                                  label: Text('${c.$2}  ${store.books.length}'),
+                                  selected: store.filters.isEmpty,
+                                  onSelected: (_) => store.toggleFilter('all'),
+                                )
+                              : FilterChip(
+                                  label: Text('${c.$2}  ${store.countWith(c.$1)}'),
+                                  selected: store.filterOn(c.$1),
+                                  onSelected: (_) => store.toggleFilter(c.$1),
+                                ),
                         ))
                     .toList(),
               ),
@@ -601,7 +629,7 @@ class _Tiles extends StatelessWidget {
       crossAxisSpacing: 8,
       childAspectRatio: cols == 9 ? 0.8 : 0.74,
       children: tiles.map((t) {
-        final on = store.statusFilter == t.$1;
+        final on = store.filters.length == 1 && store.filterOn(t.$1);
         return Material(
           color: on ? const Color(0x2EF0AC2E) : Colors.white.withValues(alpha: 0.08),
           shape: RoundedRectangleBorder(

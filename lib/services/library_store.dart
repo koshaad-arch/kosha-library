@@ -49,7 +49,57 @@ class LibraryStore extends ChangeNotifier {
 
   // UI filter state
   String query = '';
-  String statusFilter = 'all'; // all | tbr | reading | read | dnf | fav | own | wish | ownunread | readyr
+  /// Shelf filters, any number at once. Within a group (status, ownership,
+  /// format) a book needs to match one; across groups it must match each.
+  final Set<String> filters = {};
+  static const filterGroups = {
+    'reading': 'status', 'tbr': 'status', 'read': 'status', 'dnf': 'status',
+    'own': 'own', 'ku': 'own', 'wish': 'own',
+    'digital': 'format', 'physical': 'format',
+  };
+  bool filterOn(String k) => filters.contains(k);
+  String get filterLabel => filters.map((k) => filterNames[k] ?? k).join(' + ');
+
+  static bool matchesAll(Book b, Set<String> fs) {
+    final groups = <String, bool>{};
+    for (final f in fs) {
+      final g = filterGroups[f];
+      final ok = matchesFilter(b, f);
+      if (g == null) {
+        if (!ok) return false;
+      } else {
+        groups[g] = (groups[g] ?? false) || ok;
+      }
+    }
+    return groups.values.every((v) => v);
+  }
+
+  void toggleFilter(String k) {
+    if (k == 'all') {
+      filters.clear();
+    } else if (!filters.remove(k)) {
+      filters.add(k);
+    }
+    page = 0;
+    notifyListeners();
+  }
+
+  /// How many books a chip would show, together with the filters already on.
+  int countWith(String k) {
+    final fs = k == 'all' ? <String>{} : {...filters, k};
+    return _books.where((b) => matchesAll(b, fs) && (genreFilter.isEmpty || b.genre == genreFilter)).length;
+  }
+
+  /// Changes the status of many books at once (e.g. everything currently shown).
+  void setStatusAll(List<Book> list, ReadStatus s) {
+    for (final b in list) {
+      b.status = s;
+      if (s == ReadStatus.read) b.end ??= DateTime.now();
+      if (s == ReadStatus.tbr || s == ReadStatus.reading) b.end = null;
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
   int tab = 0; // 0 shelf · 1 read · 2 wishlist · 3 stats
   int page = 0;
   int pageSize = 24; // 0 = all
@@ -389,7 +439,10 @@ class LibraryStore extends ChangeNotifier {
 
   void setFilter({String? q, String? status, String? genre, SortBy? sortBy}) {
     if (q != null) query = q;
-    if (status != null) statusFilter = status;
+    if (status != null) {
+      filters.clear();
+      if (status != 'all') filters.add(status);
+    }
     if (genre != null) genreFilter = genre;
     if (sortBy != null) sort = sortBy;
     page = 0;
@@ -399,7 +452,7 @@ class LibraryStore extends ChangeNotifier {
   List<Book> get filtered {
     final q = query.trim().toLowerCase();
     final list = _books.where((b) {
-      final okStatus = matchesFilter(b, statusFilter);
+      final okStatus = matchesAll(b, filters);
       final okGenre = genreFilter.isEmpty || b.genre == genreFilter;
       final okQ = q.isEmpty ||
           [b.title, b.subtitle, b.author, b.genre, b.moods.join(' '), b.isbn, b.review]
@@ -473,7 +526,9 @@ class LibraryStore extends ChangeNotifier {
     } else if (key == 'wish') {
       tab = 2;
     } else {
-      statusFilter = statusFilter == key && key != 'readyr' ? 'all' : key;
+      final same = filters.length == 1 && filters.contains(key) && key != 'readyr';
+      filters.clear();
+      if (!same) filters.add(key);
       query = '';
       genreFilter = '';
       page = 0;
@@ -484,7 +539,7 @@ class LibraryStore extends ChangeNotifier {
   }
 
   void clearFilters() {
-    statusFilter = 'all';
+    filters.clear();
     query = '';
     genreFilter = '';
     page = 0;
@@ -804,7 +859,7 @@ class LibraryStore extends ChangeNotifier {
     _books.clear();
     tbrPlan = {};
     page = 0;
-    statusFilter = 'all';
+    filters.clear();
     _pageTried.clear();
     _scheduleSave();
     notifyListeners();
@@ -1036,7 +1091,7 @@ class LibraryStore extends ChangeNotifier {
         // already on the shelf (maybe as a paperback): just link the Kindle copy
         if (b.asin.isEmpty && asin.startsWith('B')) b.asin = asin;
         if (b.amz.isEmpty && link.startsWith('https://')) b.amz = link;
-        if (status == 'READ' && b.status != ReadStatus.read) {
+        if (status == 'READ' && b.status == ReadStatus.tbr) {
           b.status = ReadStatus.read;
           read++;
         }

@@ -32,6 +32,29 @@ void main() {
     expect(store.books.firstWhere((b) => b.title.startsWith('Bossed')).status, ReadStatus.read);
     expect(TbrPlanner.seriesOf(store.books.firstWhere((b) => b.title == 'Unravel Me'))?.$2, 1);
     expect(TbrPlanner.seriesOf(store.books.firstWhere((b) => b.title == 'Crave Me'))?.$2, 2);
+    // several filters at once
+    store.toggleFilter('ku');
+    store.toggleFilter('tbr');
+    expect(store.filtered.length, 7);
+    store.toggleFilter('all');
+    store.toggleFilter('read');
+    store.toggleFilter('digital');
+    expect(store.filtered.map((b) => b.title).toList(), ['Bossed By The Grumpy Pixie']);
+    store.toggleFilter('physical'); // digital OR physical
+    expect(store.filtered.length, 1);
+    store.toggleFilter('digital');
+    expect(store.filtered.length, 0);
+    store.toggleFilter('all');
+    store.toggleFilter('tbr');
+    store.toggleFilter('reading'); // want to read OR reading
+    expect(store.filtered.length, 9);
+    // bulk change
+    store.toggleFilter('all');
+    store.toggleFilter('ku');
+    store.setStatusAll(store.filtered, ReadStatus.read);
+    expect(store.books.where((b) => b.isKu && b.status == ReadStatus.read).length, 8);
+    // ignore: avoid_print
+    print('KINDLE filters ok');
     await Future.delayed(const Duration(seconds: 1));
   });
 }

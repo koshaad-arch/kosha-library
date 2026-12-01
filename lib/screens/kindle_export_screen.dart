@@ -131,13 +131,26 @@ class _KindleExportScreenState extends State<KindleExportScreen> {
     }
     final ku = rows.where((r) => r['Origin']!.contains('unlimited')).length;
     final read = rows.where((r) => r['Read Status'] == 'READ').length;
+    // if Amazon says (nearly) everything is read, it's probably wrong: start unticked
+    var useRead = read < rows.length * 0.8;
     setState(() => status = 'Found ${rows.length} Kindle books · $ku Kindle Unlimited · $read read.');
     final what = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text('${rows.length} Kindle books found'),
-        content: Text('$ku from Kindle Unlimited, ${rows.length - ku} bought, $read marked read.\n\n'
-            'Add them to your library, save them as a CSV file, or both?'),
+        content: StatefulBuilder(
+          builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$ku from Kindle Unlimited, ${rows.length - ku} bought.\n\nAdd them to your library, save them as a CSV file, or both?'),
+            if (read > 0)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: useRead,
+                onChanged: (v) => set(() => useRead = v ?? false),
+                title: Text('Mark the $read Amazon says I’ve read as Read'),
+                subtitle: Text(read == rows.length ? 'Amazon says every book is read — that’s usually not right.' : 'Untick to keep them all as Want to read.'),
+              ),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, 'csv'), child: const Text('Save CSV')),
           TextButton(onPressed: () => Navigator.pop(c, 'both'), child: const Text('Both')),
@@ -148,6 +161,11 @@ class _KindleExportScreenState extends State<KindleExportScreen> {
     if (what == null || !mounted) return;
     final store = context.read<LibraryStore>();
     final notes = <String>[];
+    if (!useRead) {
+      for (final r in rows) {
+        r['Read Status'] = 'UNKNOWN';
+      }
+    }
     if (what != 'csv') notes.add(store.importKindleLibrary(rows));
     if (what != 'import') {
       final ok = await FileChannel.save('kindle-library.csv', kindleCsv(rows), mime: 'text/csv');
@@ -202,6 +220,10 @@ const _js = r'''
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   try {
     let items = [];
+    // a "Read" badge: a bare label saying just "Read", not a button, link or menu item
+    const isRead = row => [...row.querySelectorAll('span,div,p')].some(e =>
+      e.children.length === 0 && /^read$/i.test((e.textContent || '').trim()) &&
+      !e.closest('button,a,[role="button"],[role="menu"],[role="menuitem"],[class*="ropdown"],[class*="ction"],[class*="enu"]'));
     const token = window.csrfToken ||
       (document.querySelector('input[name="csrfToken"]') || {}).value ||
       (document.documentElement.innerHTML.match(/csrfToken["']?\s*[:=]\s*["']([^"']+)["']/) || [])[1];
@@ -225,7 +247,7 @@ const _js = r'''
         for (const x of list) {
           items.push({asin: x.asin, title: x.title,
             authors: Array.isArray(x.authors) ? x.authors.join(', ') : (x.authors || ''),
-            date: x.acquiredTime || x.acquiredDate || '', read: x.readStatus || '',
+            date: x.acquiredTime || x.acquiredDate || '', read: String(x.readStatus || '').toUpperCase() === 'READ' ? 'READ' : 'UNKNOWN',
             origin: x.originType || '', type: x.contentType || 'ebook'});
         }
         post({progress: items.length});
@@ -253,7 +275,7 @@ const _js = r'''
           const dt = document.getElementById('content-acquired-date-' + asin);
           items.push({asin, title: el.innerText.trim(), authors: au ? au.innerText.trim() : '',
             date: dt ? dt.innerText.replace(/^.*?(on|:)\s*/i, '').trim() : '',
-            read: /\bREAD\b/.test(text) ? 'READ' : 'UNKNOWN',
+            read: isRead(row) ? 'READ' : 'UNKNOWN',
             origin: /Kindle Unlimited|Borrowed|Prime Reading/i.test(text) ? 'kindle_unlimited' : (/sample/i.test(text) ? 'sample' : 'purchase'),
             type: 'ebook'});
         }
