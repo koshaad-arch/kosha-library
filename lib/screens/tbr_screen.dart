@@ -8,6 +8,7 @@ import '../services/tbr_planner.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
 import 'book_detail_screen.dart';
+import 'tbr_share_screen.dart';
 
 void openTbr(BuildContext context) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => const TbrScreen()));
@@ -285,9 +286,11 @@ class _MonthCard extends StatelessWidget {
                   Text(TbrPlanner.label(month), style: serif(22, color: head)),
                 ]),
               ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text('$read / ${books.length}', style: serif(18, color: current ? AppColors.gold : AppColors.rose)),
+              Text('$read / ${books.length}', style: serif(18, color: current ? AppColors.gold : AppColors.rose)),
+              IconButton(
+                tooltip: 'Share for Instagram',
+                onPressed: () => openTbrShare(context, month),
+                icon: Icon(Icons.ios_share, color: current ? AppColors.gold : AppColors.rose),
               ),
             ]),
             const SizedBox(height: 8),
