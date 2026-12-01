@@ -50,6 +50,40 @@ class FoundBook {
 class BookLookup {
   static const _timeout = Duration(seconds: 12);
 
+  /// Pulls an ISBN out of a scanned barcode and checks its check digit, so a
+  /// misread is ignored instead of being looked up. Handles price add-ons
+  /// ("9781234567897 51299") and ISBN-10 barcodes.
+  static String? isbnFromBarcode(String raw) {
+    final d = raw.replaceAll(RegExp(r'[^0-9Xx]'), '').toUpperCase();
+    final m13 = RegExp(r'97[89]\d{10}').firstMatch(d);
+    if (m13 != null && validIsbn(m13[0]!)) return m13[0];
+    if (d.length == 10 && validIsbn(d)) return d;
+    return null;
+  }
+
+  static bool validIsbn(String s) {
+    final n = LibraryStore.normIsbn(s);
+    if (n.length == 13) {
+      if (n.contains('X')) return false;
+      var sum = 0;
+      for (var i = 0; i < 12; i++) {
+        sum += int.parse(n[i]) * (i.isEven ? 1 : 3);
+      }
+      return (10 - sum % 10) % 10 == int.parse(n[12]);
+    }
+    if (n.length == 10) {
+      var sum = 0;
+      for (var i = 0; i < 10; i++) {
+        final c = n[i];
+        final v = c == 'X' ? (i == 9 ? 10 : -1) : int.parse(c);
+        if (v < 0) return false;
+        sum += v * (10 - i);
+      }
+      return sum % 11 == 0;
+    }
+    return false;
+  }
+
   static bool looksLikeIsbn(String s) {
     final n = LibraryStore.normIsbn(s);
     return n.length == 13 && (n.startsWith('978') || n.startsWith('979')) || n.length == 10;

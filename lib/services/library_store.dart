@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/book.dart';
+import 'tbr_planner.dart';
 import 'book_lookup.dart';
 import 'goodreads_sync.dart';
 import 'page_finder.dart';
@@ -58,6 +59,10 @@ class LibraryStore extends ChangeNotifier {
 
   Timer? _saveTimer;
 
+  // monthly TBR plan: 'yyyy-mm' → book ids
+  Map<String, List<String>> tbrPlan = {};
+  int tbrPerMonth = 7;
+
   List<Book> get books => List.unmodifiable(_books);
 
   Future<void> load() async {
@@ -70,6 +75,9 @@ class LibraryStore extends ChangeNotifier {
     final last = prefs.getString(_kGrLast);
     grLastSync = last == null ? null : DateTime.tryParse(last);
     _pageTried.addAll(prefs.getStringList('pages_tried_v1') ?? []);
+    tbrPerMonth = prefs.getInt('tbr_per_month_v1') ?? 7;
+    final tp = prefs.getString('tbr_plan_v1');
+    if (tp != null) tbrPlan = _decodePlan(tp);
     loaded = true;
     notifyListeners();
     Future.delayed(const Duration(seconds: 4), () => findMissingPages());
@@ -86,6 +94,8 @@ class LibraryStore extends ChangeNotifier {
     await prefs.setInt(_kGoal, goal);
     await prefs.setBool(_kCovers, showCovers);
     await prefs.setInt('page_size_v1', pageSize);
+    await prefs.setInt('tbr_per_month_v1', tbrPerMonth);
+    await prefs.setString('tbr_plan_v1', jsonEncode(tbrPlan));
     if (grLastSync != null) await prefs.setString(_kGrLast, grLastSync!.toIso8601String());
   }
 
@@ -722,6 +732,7 @@ class LibraryStore extends ChangeNotifier {
   /// Removes every book (used by “Start over” in Settings).
   void clearLibrary() {
     _books.clear();
+    tbrPlan = {};
     page = 0;
     statusFilter = 'all';
     _pageTried.clear();
@@ -874,6 +885,8 @@ class LibraryStore extends ChangeNotifier {
         'v': 1,
         'saved': DateTime.now().toIso8601String(),
         'goal': goal,
+        'tbr': tbrPlan,
+        'tbrPerMonth': tbrPerMonth,
         'books': _books.map((b) => b.toJson()).toList(),
       });
 
@@ -896,6 +909,8 @@ class LibraryStore extends ChangeNotifier {
       }
     }
     if (d['goal'] is int) goal = d['goal'] as int;
+    if (d['tbr'] is Map) tbrPlan = _decodePlan(jsonEncode(d['tbr']));
+    if (d['tbrPerMonth'] is int) tbrPerMonth = d['tbrPerMonth'] as int;
     _scheduleSave();
     notifyListeners();
     return 'Restored ${list.length} books from the backup.';
@@ -950,6 +965,149 @@ class LibraryStore extends ChangeNotifier {
     final b = Book(id: _newId('sg'), title: title, author: author, genre: genre, own: 'wish');
     add(b);
     return b;
+  }
+
+  // ---------- monthly TBR ----------
+  static Map<String, List<String>> _decodePlan(String s) {
+    try {
+      final m = jsonDecode(s) as Map;
+      return {for (final e in m.entries) '${e.key}': [for (final x in e.value as List) '$x']};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  String get tbrThisMonth => TbrPlanner.keyOf(DateTime.now());
+
+  /// Unread books that can go in a plan (wishlist books only if asked).
+  List<Book> tbrPool({bool includeWish = false}) =>
+      _books.where((b) => b.status == ReadStatus.tbr && (includeWish || !b.isWish)).toList();
+
+  /// Plan months in order, with books that were deleted dropped.
+  List<(String, List<Book>)> get tbrMonths {
+    final keys = tbrPlan.keys.toList()..sort();
+    final out = <(String, List<Book>)>[];
+    for (final k in keys) {
+      final list = [for (final id in tbrPlan[k]!) byId(id)].whereType<Book>().toList();
+      if (list.isNotEmpty) out.add((k, list));
+    }
+    return out;
+  }
+
+  String? tbrMonthOf(String id) {
+    for (final e in tbrPlan.entries) {
+      if (e.value.contains(id)) return e.key;
+    }
+    return null;
+  }
+
+  void makeTbrPlan(List<Book> pool, {int? perMonth}) {
+    if (perMonth != null) tbrPerMonth = perMonth;
+    tbrPlan = TbrPlanner.plan(pool, perMonth: tbrPerMonth);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void moveTbr(String id, String toKey) {
+    for (final l in tbrPlan.values) {
+      l.remove(id);
+    }
+    tbrPlan.putIfAbsent(toKey, () => []).add(id);
+    tbrPlan.removeWhere((_, v) => v.isEmpty);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void removeFromTbr(String id) {
+    for (final l in tbrPlan.values) {
+      l.remove(id);
+    }
+    tbrPlan.removeWhere((_, v) => v.isEmpty);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Moves books not yet read from past months into this month.
+  int rollOverTbr() {
+    final now = tbrThisMonth;
+    var n = 0;
+    for (final k in tbrPlan.keys.where((k) => k.compareTo(now) < 0).toList()) {
+      for (final id in [...tbrPlan[k]!]) {
+        final b = byId(id);
+        if (b == null || b.status == ReadStatus.read || b.status == ReadStatus.dnf) continue;
+        tbrPlan[k]!.remove(id);
+        tbrPlan.putIfAbsent(now, () => []).add(id);
+        n++;
+      }
+    }
+    if (n > 0) {
+      _scheduleSave();
+      notifyListeners();
+    }
+    return n;
+  }
+
+  int get tbrUnfinishedPast {
+    final now = tbrThisMonth;
+    var n = 0;
+    for (final e in tbrPlan.entries.where((e) => e.key.compareTo(now) < 0)) {
+      for (final id in e.value) {
+        final b = byId(id);
+        if (b != null && (b.status == ReadStatus.tbr || b.status == ReadStatus.reading)) n++;
+      }
+    }
+    return n;
+  }
+
+  void clearTbrPlan() {
+    tbrPlan = {};
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Turns a pasted list of titles (one per line, "Title - Author" also works)
+  /// into the books for a plan. Titles not on the shelf are added as owned,
+  /// unread books. Books already read are left out.
+  (List<Book>, int, int) booksFromTitleList(String text) {
+    final out = <Book>[];
+    var matched = 0, added = 0;
+    final seen = <String>{};
+    for (var line in const LineSplitter().convert(text)) {
+      line = line.replaceFirst(RegExp(r'^\s*(\d+[.)]|[-•*])\s+'), '').trim();
+      if (line.isEmpty) continue;
+      var title = line, author = '';
+      final m = RegExp(r'^(.+?)\s+(?:-|–|—|by)\s+(.+)$').firstMatch(line);
+      if (m != null && findBook(title: line) == null) {
+        title = m[1]!.trim();
+        author = m[2]!.trim();
+      }
+      var b = findBook(title: title, author: author) ?? _looseFind(title);
+      if (b == null) {
+        b = Book(id: _newId('t$added-'), title: title, author: author, own: 'own');
+        _books.add(b);
+        added++;
+      } else {
+        matched++;
+      }
+      if (b.status == ReadStatus.read || !seen.add(b.id)) continue;
+      out.add(b);
+    }
+    if (added > 0) {
+      _scheduleSave();
+      notifyListeners();
+      Future.delayed(const Duration(seconds: 2), () => findMissingPages());
+    }
+    return (out, matched, added);
+  }
+
+  Book? _looseFind(String title) {
+    final k = normT(title);
+    if (k.length < 4) return null;
+    for (final b in _books) {
+      final t = normT(b.title);
+      if (t.startsWith(k) || k.startsWith(t) && t.length >= 6) return b;
+    }
+    return null;
   }
 
   @override

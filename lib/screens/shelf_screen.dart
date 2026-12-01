@@ -8,6 +8,7 @@ import '../widgets/book_cover.dart';
 import '../widgets/star_rating.dart';
 import 'book_detail_screen.dart';
 import 'stats_screen.dart' show openSettings;
+import 'tbr_screen.dart';
 
 void openBook(BuildContext context, Book b) => Navigator.push(
       context,
@@ -231,6 +232,8 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          const TbrHeaderCard(),
           const SizedBox(height: 18),
           Text('On the nightstand', style: serif(20, color: onPlum)),
           const SizedBox(height: 10),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/book.dart';
 import '../services/book_lookup.dart';
+import '../services/isbn_sources.dart';
 import '../services/library_store.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
@@ -48,10 +49,10 @@ class _AddBookScreenState extends State<AddBookScreen> {
     );
     if (isbn == null || !mounted) return;
     _search.text = isbn;
-    await _find();
+    await _find(fromScan: true);
   }
 
-  Future<void> _find() async {
+  Future<void> _find({bool fromScan = false}) async {
     final text = _search.text.trim();
     if (text.isEmpty) return;
     final store = context.read<LibraryStore>();
@@ -70,15 +71,22 @@ class _AddBookScreenState extends State<AddBookScreen> {
       _message = '';
       _results = [];
     });
-    final res = BookLookup.looksLikeIsbn(text) ? await BookLookup.byIsbn(text) : await BookLookup.search(text);
+    final isIsbn = BookLookup.looksLikeIsbn(text);
+    var res = isIsbn ? await BookLookup.byIsbn(text) : await BookLookup.search(text);
+    // last try: a plain online search for the ISBN number
+    if (res.isEmpty && isIsbn && IsbnSources.lastLookupOnline) res = await BookLookup.search(text);
     if (!mounted) return;
+    final offline = isIsbn && !IsbnSources.lastLookupOnline;
     setState(() {
       _loading = false;
       _results = res;
-      _message = res.isEmpty
-          ? 'No book found for “$text”. Check your internet connection, try the title instead, or add it by hand below.'
-          : '';
+      _message = res.isNotEmpty
+          ? ''
+          : offline
+              ? 'Can’t reach the internet right now, so “$text” couldn’t be looked up. Turn on Wi-Fi or mobile data and tap Find again — or add it by hand below.'
+              : 'No book found online for “$text”. Try the title instead, or add it by hand below (the ISBN is filled in for you).';
     });
+    if (res.isEmpty && fromScan && !offline && mounted) await _manual();
   }
 
   void _alreadyOwned(Book b) {
@@ -236,9 +244,16 @@ class _AddBookScreenState extends State<AddBookScreen> {
           ),
           const SizedBox(height: 16),
           if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(30),
-              child: Center(child: CircularProgressIndicator()),
+            Padding(
+              padding: const EdgeInsets.all(30),
+              child: Center(
+                child: Column(children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 12),
+                  Text(BookLookup.looksLikeIsbn(_search.text) ? 'Looking up ISBN ${_search.text.trim()} online…' : 'Searching online…',
+                      style: TextStyle(color: muted)),
+                ]),
+              ),
             ),
           if (_message.isNotEmpty)
             Padding(

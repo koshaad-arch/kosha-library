@@ -1,0 +1,461 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../models/book.dart';
+import '../services/library_store.dart';
+import '../services/tbr_planner.dart';
+import '../theme.dart';
+import '../widgets/book_cover.dart';
+import 'book_detail_screen.dart';
+
+void openTbr(BuildContext context) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const TbrScreen()));
+
+/// Month-by-month reading plan.
+class TbrScreen extends StatelessWidget {
+  const TbrScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final months = store.tbrMonths;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Monthly TBR'),
+        actions: [
+          if (months.isNotEmpty)
+            PopupMenuButton<String>(
+              onSelected: (v) => _menu(context, store, v),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'new', child: Text('Make a new plan')),
+                PopupMenuItem(value: 'copy', child: Text('Copy plan as text')),
+                PopupMenuItem(value: 'clear', child: Text('Clear plan')),
+              ],
+            ),
+        ],
+      ),
+      body: months.isEmpty ? const SingleChildScrollView(child: _Setup()) : _Plan(months: months),
+    );
+  }
+
+  static Future<void> _menu(BuildContext context, LibraryStore store, String v) async {
+    switch (v) {
+      case 'new':
+        await showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => const SafeArea(child: SingleChildScrollView(child: _Setup(replacing: true))),
+        );
+      case 'copy':
+        final buf = StringBuffer();
+        for (final (k, list) in store.tbrMonths) {
+          buf.writeln(TbrPlanner.label(k));
+          for (final b in list) {
+            buf.writeln('${b.status == ReadStatus.read ? '✓' : '•'} ${b.title}${b.author.isEmpty ? '' : ' — ${b.author}'}');
+          }
+          buf.writeln();
+        }
+        await Clipboard.setData(ClipboardData(text: buf.toString().trim()));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Plan copied — paste it anywhere.')));
+        }
+      case 'clear':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Clear the plan?'),
+            content: const Text('Your books stay in the library — only the monthly plan goes.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Clear')),
+            ],
+          ),
+        );
+        if (ok == true) store.clearTbrPlan();
+    }
+  }
+}
+
+class _Setup extends StatefulWidget {
+  final bool replacing;
+  const _Setup({this.replacing = false});
+  @override
+  State<_Setup> createState() => _SetupState();
+}
+
+class _SetupState extends State<_Setup> {
+  late int per = context.read<LibraryStore>().tbrPerMonth;
+  bool wish = false;
+
+  void _make(List<Book> pool) {
+    final store = context.read<LibraryStore>();
+    if (pool.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No unread books to plan yet.')));
+      return;
+    }
+    store.makeTbrPlan(pool, perMonth: per);
+    if (widget.replacing) Navigator.pop(context);
+    final n = store.tbrMonths.length;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Planned ${pool.length} books over $n months — about $per a month.')));
+  }
+
+  Future<void> _paste() async {
+    final ctl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Paste your TBR list'),
+        content: SizedBox(
+          width: 400,
+          child: TextField(
+            controller: ctl,
+            maxLines: 12,
+            minLines: 8,
+            decoration: const InputDecoration(
+              hintText: 'One title per line\n\nAtomic Habits\nThe Kite Runner\nVerity – Colleen Hoover',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Plan these')),
+        ],
+      ),
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    final store = context.read<LibraryStore>();
+    final (books, matched, added) = store.booksFromTitleList(text);
+    _make(books);
+    if (added > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text('$matched matched your shelf · $added new books added. Their genres and pages are being '
+            'looked up online, so tap ⋮ → Make a new plan later for a better genre mix.'),
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final pool = store.tbrPool(includeWish: wish);
+    final months = pool.isEmpty ? 0 : (pool.length / per).ceil();
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.replacing ? 'Make a new plan' : 'Plan your reading, month by month', style: serif(24)),
+          const SizedBox(height: 6),
+          Text(
+            'Each month gets a mix of genres, at most one big book, series in order, and seasonal picks — '
+            'Christmas reads in December, a romance in February, horror in October, a habits book in January.',
+            style: TextStyle(color: muted),
+          ),
+          const SizedBox(height: 20),
+          Text('Books a month: $per', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Slider(
+            value: per.toDouble(),
+            min: 2,
+            max: 15,
+            divisions: 13,
+            label: '$per',
+            onChanged: (v) => setState(() => per = v.round()),
+          ),
+          Text('Short and children’s books count as half.', style: TextStyle(color: muted, fontSize: 12)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: wish,
+            onChanged: (v) => setState(() => wish = v),
+            title: const Text('Include wishlist books'),
+            subtitle: const Text('Books you still need to buy'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: pool.isEmpty ? null : () => _make(pool),
+            icon: const Icon(Icons.calendar_month),
+            label: Text(pool.isEmpty ? 'No unread books yet' : 'Plan my ${pool.length} unread books (~$months months)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _paste,
+            icon: const Icon(Icons.content_paste),
+            label: const Text('Paste a list of titles instead'),
+          ),
+          if (widget.replacing)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text('This replaces your current plan. Books you have read stay read.',
+                  style: TextStyle(color: muted, fontSize: 12)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Plan extends StatelessWidget {
+  final List<(String, List<Book>)> months;
+  const _Plan({required this.months});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.read<LibraryStore>();
+    final now = store.tbrThisMonth;
+    final past = months.where((m) => m.$1.compareTo(now) < 0).toList();
+    final rest = months.where((m) => m.$1.compareTo(now) >= 0).toList();
+    final carry = store.tbrUnfinishedPast;
+    final total = months.fold<int>(0, (s, m) => s + m.$2.length);
+    final read = months.fold<int>(0, (s, m) => s + m.$2.where((b) => b.status == ReadStatus.read).length);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+          child: Row(children: [
+            Expanded(
+              child: Text('$read of $total read · ${months.length} months · ${store.tbrPerMonth} a month',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7))),
+            ),
+          ]),
+        ),
+        if (carry > 0)
+          Card(
+            color: const Color(0xFFFFF3DC),
+            child: ListTile(
+              leading: const Text('⏳', style: TextStyle(fontSize: 22)),
+              title: Text('$carry book${carry == 1 ? '' : 's'} from earlier months not read yet'),
+              trailing: TextButton(
+                onPressed: () {
+                  final n = store.rollOverTbr();
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text('Moved $n to ${TbrPlanner.label(now)}.')));
+                },
+                child: const Text('Move to this month'),
+              ),
+            ),
+          ),
+        for (final m in rest) _MonthCard(month: m.$1, books: m.$2, current: m.$1 == now),
+        if (past.isNotEmpty)
+          ExpansionTile(
+            title: Text('Earlier months (${past.length})'),
+            children: [for (final m in past.reversed) _MonthCard(month: m.$1, books: m.$2, current: false)],
+          ),
+      ],
+    );
+  }
+}
+
+class _MonthCard extends StatelessWidget {
+  final String month;
+  final List<Book> books;
+  final bool current;
+  const _MonthCard({required this.month, required this.books, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    final read = books.where((b) => b.status == ReadStatus.read).length;
+    final pct = books.isEmpty ? 0.0 : read / books.length;
+    const onPlum = Color(0xFFFBEEF2);
+    final head = current ? onPlum : AppColors.ink;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      color: current ? AppColors.plum : AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: current ? AppColors.plum : AppColors.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (current)
+                    const Text('THIS MONTH',
+                        style: TextStyle(color: AppColors.gold, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  Text(TbrPlanner.label(month), style: serif(22, color: head)),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text('$read / ${books.length}', style: serif(18, color: current ? AppColors.gold : AppColors.rose)),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: pct,
+                  minHeight: 5,
+                  color: AppColors.gold,
+                  backgroundColor: current ? Colors.white.withValues(alpha: 0.15) : AppColors.chip,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final b in books) _BookRow(book: b, month: month, onDark: current),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BookRow extends StatelessWidget {
+  final Book book;
+  final String month;
+  final bool onDark;
+  const _BookRow({required this.book, required this.month, required this.onDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.read<LibraryStore>();
+    final done = book.status == ReadStatus.read;
+    final reading = book.status == ReadStatus.reading;
+    final ink = onDark ? const Color(0xFFFBEEF2) : AppColors.ink;
+    final mute = onDark ? const Color(0xFFD6B7C6) : AppColors.mute;
+    final sub = [if (book.author.isNotEmpty) book.author, if (book.genre.isNotEmpty) book.genre].join(' · ');
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BookDetailScreen(bookId: book.id))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: BookCover(book: book, width: 34, showReal: store.showCovers),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(book.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                    decorationColor: mute,
+                  )),
+              if (sub.isNotEmpty)
+                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mute, fontSize: 12)),
+            ]),
+          ),
+          if (reading) const Padding(padding: EdgeInsets.only(left: 4), child: Text('📖')),
+          IconButton(
+            tooltip: done ? 'Read' : 'Mark as read',
+            onPressed: () => store.setStatus(book, done ? ReadStatus.tbr : ReadStatus.read),
+            icon: Icon(done ? Icons.check_circle : Icons.radio_button_unchecked,
+                color: done ? AppColors.gold : mute),
+          ),
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_vert, color: mute),
+            onSelected: (v) => _act(context, store, v),
+            itemBuilder: (_) => [
+              if (!reading && !done) const PopupMenuItem(value: 'reading', child: Text('Start reading')),
+              const PopupMenuItem(value: 'next', child: Text('Push to next month')),
+              const PopupMenuItem(value: 'move', child: Text('Move to another month…')),
+              const PopupMenuItem(value: 'remove', child: Text('Take out of the plan')),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _act(BuildContext context, LibraryStore store, String v) async {
+    switch (v) {
+      case 'reading':
+        store.setStatus(book, ReadStatus.reading);
+      case 'next':
+        store.moveTbr(book.id, TbrPlanner.nextKey(month));
+      case 'remove':
+        store.removeFromTbr(book.id);
+      case 'move':
+        final now = store.tbrThisMonth;
+        final keys = <String>{...store.tbrPlan.keys.where((k) => k.compareTo(now) >= 0)};
+        var k = now;
+        for (var i = 0; i < 12; i++) {
+          keys.add(k);
+          k = TbrPlanner.nextKey(k);
+        }
+        final list = keys.toList()..sort();
+        final to = await showDialog<String>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: Text('Move “${book.title}” to'),
+            children: [
+              for (final m in list)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(c, m),
+                  child: Text(TbrPlanner.label(m) + (m == month ? '  (now)' : '')),
+                ),
+            ],
+          ),
+        );
+        if (to != null && to != month) store.moveTbr(book.id, to);
+    }
+  }
+}
+
+/// Small card for the shelf header: this month's picks at a glance.
+class TbrHeaderCard extends StatelessWidget {
+  const TbrHeaderCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final now = store.tbrThisMonth;
+    final m = store.tbrMonths.where((e) => e.$1 == now).firstOrNull;
+    const onPlum = Color(0xFFFBEEF2);
+    const soft = Color(0xFFE2C6D3);
+    final read = m?.$2.where((b) => b.status == ReadStatus.read).length ?? 0;
+    final next = m?.$2.where((b) => b.status != ReadStatus.read).take(3).map((b) => b.title).join(' · ') ?? '';
+    return Material(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => openTbr(context),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            const Text('🗓️', style: TextStyle(fontSize: 26)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  m == null
+                      ? (store.tbrPlan.isEmpty ? 'Plan a monthly TBR' : 'Nothing planned for ${TbrPlanner.label(now)}')
+                      : '${TbrPlanner.months[DateTime.now().month - 1]} TBR · $read of ${m.$2.length} read',
+                  style: serif(17, color: onPlum),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  m == null
+                      ? 'Spread your unread books over the months ahead'
+                      : (next.isEmpty ? 'All done this month — wonderful!' : 'Up next: $next'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: soft, fontSize: 13),
+                ),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: soft),
+          ]),
+        ),
+      ),
+    );
+  }
+}

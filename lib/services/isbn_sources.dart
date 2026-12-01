@@ -98,10 +98,15 @@ class IsbnSources {
       .replaceAll(RegExp(r'<[^>]+>'), '')
       .trim();
 
+  /// False when the last lookup could not reach any website (phone offline).
+  static bool lastLookupOnline = true;
+  static bool _reached = false;
+
   static Future<http.Response?> _get(String url, {int seconds = 15, int tries = 2}) async {
     for (var t = 0; t < tries; t++) {
       try {
         final r = await http.get(Uri.parse(url), headers: _ua).timeout(Duration(seconds: seconds));
+        _reached = true;
         if (r.statusCode < 500) return r;
       } catch (_) {}
       await Future.delayed(const Duration(milliseconds: 600));
@@ -255,6 +260,8 @@ class IsbnSources {
     if (i.length != 10 && i.length != 13) return null;
     final i13 = i.length == 13 ? i : to13(i);
     final i10 = i.length == 10 ? i : to10(i);
+    _reached = false;
+    lastLookupOnline = true;
     final hits = await Future.wait([
       goodreads(i13),
       googleApi(i13),
@@ -266,6 +273,7 @@ class IsbnSources {
       final more = await Future.wait([googleWeb(i10), openLibrary(i10)]);
       found = more.whereType<IsbnHit>().where((h) => h.ok).toList();
     }
+    lastLookupOnline = _reached;
     if (found.isEmpty) return null;
     for (final h in found) {
       h.tidy();

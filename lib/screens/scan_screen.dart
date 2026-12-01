@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/book_lookup.dart';
-import '../services/library_store.dart';
 
 /// Opens the camera and returns the first ISBN barcode it sees.
 class ScanScreen extends StatefulWidget {
@@ -22,14 +22,18 @@ class _ScanScreenState extends State<ScanScreen> {
   void _onDetect(BarcodeCapture capture) {
     if (_done) return;
     for (final code in capture.barcodes) {
-      final raw = code.rawValue ?? '';
-      if (BookLookup.looksLikeIsbn(raw)) {
+      final isbn = BookLookup.isbnFromBarcode(code.rawValue ?? '');
+      if (isbn != null) {
         _done = true;
-        Navigator.pop(context, LibraryStore.normIsbn(raw));
+        HapticFeedback.mediumImpact();
+        Navigator.pop(context, isbn);
         return;
       }
     }
-    setState(() => _hint = 'That barcode isn’t an ISBN — look for the one starting 978 or 979');
+    final raw = capture.barcodes.isEmpty ? '' : (capture.barcodes.first.rawValue ?? '');
+    setState(() => _hint = RegExp(r'^97[89]').hasMatch(raw)
+        ? 'Almost — hold the camera still for a moment'
+        : 'That barcode isn’t an ISBN — look for the one starting 978 or 979');
   }
 
   @override
