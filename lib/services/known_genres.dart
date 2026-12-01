@@ -1,5 +1,9 @@
 // Genres for well-known books (title with only letters and digits, lower case).
 const kKnownGenres = <String, String>{
+  'hauntingadeline': "Romance",
+  'huntingadeline': "Romance",
+  'theagathachristiecollection': "Thriller & Mystery",
+  'valmikisramayana': "Mythology",
   '112263': "Fantasy & Sci-Fi",
   '1984': "Classics",
   '31daysofwonder': "Literary Fiction",

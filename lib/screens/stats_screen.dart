@@ -8,6 +8,7 @@ import '../models/book.dart';
 import '../services/file_channel.dart';
 import '../services/library_store.dart';
 import '../theme.dart';
+import 'kindle_export_screen.dart';
 
 void _snack(BuildContext context, String msg) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -318,6 +319,31 @@ Future<void> importKindleLibraryFlow(BuildContext context) async {
   if (context.mounted) _snack(context, msg);
 }
 
+/// Saves the Kindle / e-books in the app as a CSV in the Kindle list format.
+Future<void> exportKindleBooksFlow(BuildContext context) async {
+  final store = context.read<LibraryStore>();
+  String two(int x) => x.toString().padLeft(2, '0');
+  final rows = [
+    for (final b in store.books.where((b) => b.isDigital || b.kindleAsin.isNotEmpty))
+      {
+        'ISBN / ASIN (Amazon ID)': b.kindleAsin.isNotEmpty ? b.kindleAsin : b.isbn,
+        'Link': b.kindleAsin.isNotEmpty ? 'https://www.amazon.in/dp/${b.kindleAsin}' : b.amazonLink,
+        'Acquired Date': '${two(b.added.day)}-${two(b.added.month)}-${b.added.year}',
+        'Read Status': b.status == ReadStatus.read ? 'READ' : 'UNKNOWN',
+        'Type': b.format == 'Audiobook' ? 'audiobook' : 'ebook',
+        'Origin': b.isKu ? 'kindle_unlimited' : 'purchase',
+        'Title': b.subtitle.isEmpty ? b.title : '${b.title}: ${b.subtitle}',
+        'Author(s)': b.author,
+      },
+  ];
+  if (rows.isEmpty) {
+    _snack(context, 'No Kindle or e-books in your library yet.');
+    return;
+  }
+  final ok = await FileChannel.save('my-kindle-books.csv', kindleCsv(rows), mime: 'text/csv');
+  if (context.mounted) _snack(context, ok ? 'Saved ${rows.length} Kindle books to my-kindle-books.csv.' : 'Not saved.');
+}
+
 Future<void> restoreBackupFlow(BuildContext context) async {
   final store = context.read<LibraryStore>();
   final f = await FileChannel.pick();
@@ -405,10 +431,20 @@ class SettingsScreen extends StatelessWidget {
               label: const Text('Import Kindle highlights'),
               onPressed: () => importKindleFlow(context),
             ),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.cloud_download_outlined),
+              label: const Text('Get my Kindle library from Amazon'),
+              onPressed: () => openKindleExport(context),
+            ),
             OutlinedButton.icon(
               icon: const Icon(Icons.library_books_outlined),
               label: const Text('Import Kindle library list'),
               onPressed: () => importKindleLibraryFlow(context),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.file_download_outlined),
+              label: const Text('Save my Kindle books as CSV'),
+              onPressed: () => exportKindleBooksFlow(context),
             ),
           ]),
         ),

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/library_store.dart';
 import '../theme.dart';
 import 'add_book_screen.dart';
+import 'kindle_export_screen.dart';
 import 'stats_screen.dart' show importOwnedFlow, importGoodreadsFlow, importAmazonFlow, importKindleFlow, importKindleLibraryFlow, restoreBackupFlow;
 
 /// Shown whenever the library is empty (e.g. right after installing).
@@ -105,6 +106,13 @@ class WelcomeScreen extends StatelessWidget {
               text: 'Your Kindle highlights file (“My Clippings.txt” or the Kindle app’s Notebook export). '
                   'Adds those Kindle books with their highlights.',
               onTap: () => importKindleFlow(context),
+            ),
+            option(
+              emoji: '☁️',
+              title: 'Get my Kindle library from Amazon',
+              text: 'Sign in to Amazon inside the app and bring in every Kindle book — bought and Kindle Unlimited, '
+                  'with read status.',
+              onTap: () => openKindleExport(context),
             ),
             option(
               emoji: '📲',

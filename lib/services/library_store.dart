@@ -1017,7 +1017,7 @@ class LibraryStore extends ChangeNotifier {
       final dm = RegExp(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})').firstMatch(pick(r, ['acquireddate', 'date']));
       final acquired = dm == null ? null : DateTime(int.parse(dm[3]!), int.parse(dm[2]!), int.parse(dm[1]!));
       final (title, subtitle) = splitKindleTitle(rawTitle);
-      final isKu = origin.contains('unlimited') || origin == 'ku';
+      final isKu = RegExp(r'unlimited|prime|lending|^ku$').hasMatch(origin);
       if (isKu) {
         ku++;
       } else {
@@ -1058,8 +1058,10 @@ class LibraryStore extends ChangeNotifier {
         added: acquired,
       );
       nb.moods = _tropeMoods(rawTitle);
-      final g = GenreFinder.known(nb);
-      nb.genre = g.isNotEmpty ? g : BookLookup.guessGenre('$subtitle $rawTitle', allowOther: false);
+      var g = GenreFinder.known(nb);
+      if (g.isEmpty) g = BookLookup.guessGenre('$subtitle $rawTitle', allowOther: false);
+      if (g.isEmpty) g = GenreFinder.fromAuthor(nb, _books);
+      nb.genre = g;
       if (asin.startsWith('B')) nb.coverUrl = 'https://m.media-amazon.com/images/P/$asin.01._SCLZZZZZZZ_.jpg';
       if (nb.status == ReadStatus.read) read++;
       _books.add(nb);
