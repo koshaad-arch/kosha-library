@@ -297,6 +297,32 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
+        _Panel(
+          title: 'Genres',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                store.missingGenres == 0
+                    ? 'Every book has a genre.'
+                    : '${store.missingGenres} books have no genre yet. They are filled in from a built-in list, other books '
+                        'by the same author, Goodreads and Open Library.',
+                style: TextStyle(color: muted, fontSize: 13),
+              ),
+              if (store.genresMessage.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(store.genresMessage, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ],
+              if (store.findingGenres) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.category_outlined),
+                label: const Text('Fill in missing genres'),
+                onPressed: store.findingGenres ? null : () => store.findMissingGenres(retryAll: true),
+              ),
+            ],
+          ),
+        ),
         const _Panel(title: 'Bring in your Goodreads', child: _GoodreadsPanel()),
         _Panel(
           title: 'Kindle',

@@ -220,27 +220,41 @@ class BookLookup {
   }
 
   /// Maps online categories to the app's genre list.
-  static String guessGenre(String cats) {
-    final c = cats.toLowerCase();
-    if (c.isEmpty) return '';
+  /// Picks a genre from subject words (Goodreads genres, library subjects…).
+  /// The genre mentioned earliest wins; plain "fiction" only counts when
+  /// nothing more specific is there. Returns '' when nothing fits.
+  static String guessGenre(String cats, {bool allowOther = true}) {
+    final c = ' ${cats.toLowerCase().replaceAll(RegExp(r'[-_/]'), ' ')} ';
+    if (c.trim().isEmpty) return '';
     const map = <String, List<String>>{
-      "Children's": ['juvenile', 'children'],
+      "Children's": ['juvenile', 'children', 'childrens', 'picture book', 'middle grade', 'kids'],
       'Young Adult': ['young adult'],
-      'Thriller & Mystery': ['thriller', 'mystery', 'crime', 'detective', 'suspense'],
-      'Romance': ['romance', 'love stories'],
-      'Fantasy & Sci-Fi': ['fantasy', 'science fiction', 'magic', 'dystopia'],
-      'Mythology': ['mythology', 'hindu', 'legends'],
-      'Self-help': ['self-help', 'self help', 'personal growth', 'success', 'business', 'psychology', 'finance'],
-      'Spiritual': ['religion', 'spiritual', 'meditation', 'philosophy'],
-      'Comics': ['comics', 'graphic novel'],
-      'Poetry': ['poetry'],
-      'Classics': ['classic'],
-      'Non-fiction': ['biography', 'history', 'science', 'memoir', 'true crime', 'nonfiction'],
-      'Literary Fiction': ['fiction', 'literary'],
+      'Thriller & Mystery': ['thriller', 'mystery', 'crime', 'detective', 'suspense', 'horror', 'murder', 'psychological thriller'],
+      'Romance': ['romance', 'love stories', 'chick lit', 'romantic'],
+      'Fantasy & Sci-Fi': ['fantasy', 'science fiction', 'sci fi', 'magic', 'dystopia', 'dystopian', 'time travel', 'paranormal', 'vampires'],
+      'Mythology': ['mythology', 'hindu', 'legends', 'mahabharata', 'ramayana', 'myths'],
+      'Self-help': ['self help', 'personal growth', 'personal development', 'productivity', 'success', 'business', 'psychology', 'finance', 'money', 'leadership', 'motivation'],
+      'Spiritual': ['religion', 'spiritual', 'spirituality', 'meditation', 'philosophy', 'yoga', 'bhagavad', 'gita'],
+      'Comics': ['comics', 'graphic novel', 'graphic novels', 'manga', 'comic'],
+      'Poetry': ['poetry', 'poems'],
+      'Classics': ['classics', 'classic'],
+      'Non-fiction': ['biography', 'history', 'science', 'memoir', 'true crime', 'nonfiction', 'non fiction', 'health', 'cooking', 'travel', 'politics', 'medical'],
+      'Reference': ['dictionary', 'reference', 'thesaurus', 'encyclopedia', 'computers', 'programming'],
+      'Literary Fiction': ['literary fiction', 'contemporary', 'historical fiction', 'humor', 'humour', 'womens fiction'],
     };
+    var best = '';
+    var at = 1 << 30;
     for (final e in map.entries) {
-      if (e.value.any(c.contains)) return e.key;
+      for (final k in e.value) {
+        final i = c.indexOf(RegExp('(?<![a-z])${RegExp.escape(k)}(?![a-z])'));
+        if (i >= 0 && i < at) {
+          at = i;
+          best = e.key;
+        }
+      }
     }
-    return 'Other';
+    if (best.isNotEmpty) return best;
+    if (RegExp(r'(?<![a-z])fiction|novel').hasMatch(c)) return 'Literary Fiction';
+    return allowOther ? 'Other' : '';
   }
 }

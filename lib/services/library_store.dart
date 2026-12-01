@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/book.dart';
 import 'tbr_planner.dart';
 import 'book_lookup.dart';
+import 'genre_finder.dart';
 import 'goodreads_sync.dart';
 import 'page_finder.dart';
 
@@ -130,6 +131,10 @@ class LibraryStore extends ChangeNotifier {
   }
 
   void add(Book b) {
+    if (b.genre.isEmpty || b.genre == 'Other') {
+      final g = GenreFinder.known(b);
+      b.genre = g.isNotEmpty ? g : (GenreFinder.fromAuthor(b, _books).isNotEmpty ? GenreFinder.fromAuthor(b, _books) : b.genre);
+    }
     _books.add(b);
     _scheduleSave();
     notifyListeners();
@@ -280,6 +285,7 @@ class LibraryStore extends ChangeNotifier {
     if (todo.isEmpty) {
       pagesMessage = missingPages == 0 ? 'Every book has its page count.' : '$missingPages books could not be found online — add their pages by hand.';
       notifyListeners();
+      findMissingGenres();
       return;
     }
     findingPages = true;
@@ -298,8 +304,8 @@ class LibraryStore extends ChangeNotifier {
           if (b.status == ReadStatus.read) b.currentPage = p;
           found++;
         }
-        if (b.genre.isEmpty && cats.isNotEmpty) {
-          final g = BookLookup.guessGenre('$cats ${b.title}');
+        if ((b.genre.isEmpty || b.genre == 'Other') && cats.isNotEmpty) {
+          final g = BookLookup.guessGenre(cats, allowOther: false);
           if (g.isNotEmpty) b.genre = g;
         }
         pagesMessage = 'Looking up page numbers… $done of ${todo.length} ($found found)';
@@ -314,6 +320,63 @@ class LibraryStore extends ChangeNotifier {
         '${missingPages > 0 ? ' $missingPages still missing — you can type them on the book page.' : ''}';
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('pages_tried_v1', _pageTried.toList());
+    _scheduleSave();
+    notifyListeners();
+    findMissingGenres();
+  }
+
+  // ---------- genres ----------
+  bool findingGenres = false;
+  String genresMessage = '';
+  int get missingGenres => _books.where((b) => b.genre.isEmpty || b.genre == 'Other').length;
+
+  /// Fills in genres for books that have none (or "Other").
+  Future<void> findMissingGenres({bool retryAll = false}) async {
+    if (findingGenres) return;
+    final prefs = await SharedPreferences.getInstance();
+    final tried = retryAll ? <String>{} : (prefs.getStringList('genre_tried_v1') ?? []).toSet();
+    // quick, offline pass first
+    var quick = 0;
+    for (final b in _books.where((b) => b.genre.isEmpty || b.genre == 'Other')) {
+      final g = await GenreFinder.find(b, _books, useNet: false);
+      if (g.isNotEmpty) {
+        b.genre = g;
+        quick++;
+      }
+    }
+    final todo = _books.where((b) => (b.genre.isEmpty || b.genre == 'Other') && !tried.contains(b.id)).toList();
+    if (todo.isEmpty) {
+      genresMessage = missingGenres == 0
+          ? 'Every book has a genre${quick > 0 ? ' ($quick just filled in)' : ''}.'
+          : '$missingGenres books still need a genre — pick one on the book page.';
+      _scheduleSave();
+      notifyListeners();
+      return;
+    }
+    findingGenres = true;
+    var found = quick, done = 0, i = 0;
+    genresMessage = 'Looking up genres… 0 of ${todo.length}';
+    notifyListeners();
+    Future<void> worker() async {
+      while (i < todo.length) {
+        final b = todo[i++];
+        final g = await GenreFinder.find(b, _books);
+        done++;
+        tried.add(b.id);
+        if (g.isNotEmpty) {
+          b.genre = g;
+          found++;
+        }
+        genresMessage = 'Looking up genres… $done of ${todo.length}';
+        if (done % 5 == 0) _scheduleSave();
+        notifyListeners();
+      }
+    }
+
+    await Future.wait([worker(), worker(), worker()]);
+    findingGenres = false;
+    genresMessage = 'Filled in $found genres.${missingGenres > 0 ? ' $missingGenres still unknown — pick one on the book page.' : ''}';
+    await prefs.setStringList('genre_tried_v1', tried.toList());
     _scheduleSave();
     notifyListeners();
   }

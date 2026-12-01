@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kosha_library/models/book.dart';
+import 'package:kosha_library/screens/reel_screen.dart';
 import 'package:kosha_library/screens/tbr_share_screen.dart';
 
 Future<void> _font(String file, List<String> families) async {
@@ -54,6 +55,34 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     Directory('build/previews').createSync(recursive: true);
+
+    // a few frames of the reel
+    for (final ft in [0.3, 1.0, 2.0, 2.45, 3.0, 2.2 + 1.5 * 8 + 0.6, 2.2 + 1.5 * 8 + 2.0]) {
+      final key = GlobalKey();
+      await t.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Material(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: key,
+              child: ReelFrame(t: ft, books: books, month: 'December', year: 2026, look: reelLooks[0], real: false),
+            ),
+          ),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+      await t.runAsync(() async {
+        final box = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final img = await box.toImage(pixelRatio: 1);
+        final png = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('build/previews/reel-${ft.toStringAsFixed(2)}.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+      // ignore: avoid_print
+      print('PREVIEW reel $ft ok');
+    }
+    // ignore: avoid_print
+    print('REEL frames for 8 books: ${ReelTiming.frames(8).length} drawn, ${ReelTiming.frames(8).fold<int>(0, (s, f) => s + f.$2)} video frames');
 
     for (final tpl in Template.values) {
       for (final story in [false, true]) {

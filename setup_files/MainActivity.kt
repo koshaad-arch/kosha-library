@@ -75,7 +75,39 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // Reel video: start → frame (many) → finish, on a background thread
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kosha/video").setMethodCallHandler { call, result ->
+            val main = android.os.Handler(mainLooper)
+            videoThread.execute {
+                try {
+                    when (call.method) {
+                        "start" -> {
+                            reel?.let { try { it.finish() } catch (_: Exception) {} }
+                            val f = File(cacheDir, "reel.mp4")
+                            f.delete()
+                            reel = ReelEncoder(f.path, call.argument<Int>("w")!!, call.argument<Int>("h")!!, call.argument<Int>("fps")!!)
+                            main.post { result.success(f.path) }
+                        }
+                        "frame" -> {
+                            reel!!.frame(call.argument<ByteArray>("rgba")!!, call.argument<Int>("repeat") ?: 1)
+                            main.post { result.success(true) }
+                        }
+                        "finish" -> {
+                            reel?.finish()
+                            reel = null
+                            main.post { result.success(File(cacheDir, "reel.mp4").path) }
+                        }
+                        else -> main.post { result.notImplemented() }
+                    }
+                } catch (e: Exception) {
+                    main.post { result.error("video_failed", e.toString(), null) }
+                }
+            }
+        }
     }
+
+    private var reel: ReelEncoder? = null
+    private val videoThread = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

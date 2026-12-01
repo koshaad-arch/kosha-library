@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/book_cover.dart';
 import 'book_detail_screen.dart';
 import 'suggest_screen.dart';
+import 'reel_screen.dart';
 import 'tbr_share_screen.dart';
 
 void openTbr(BuildContext context) =>
@@ -289,6 +290,11 @@ class _MonthCard extends StatelessWidget {
                 ]),
               ),
               Text('$read / ${books.length}', style: serif(18, color: current ? AppColors.gold : AppColors.rose)),
+              IconButton(
+                tooltip: 'Instagram Reel',
+                onPressed: () => openReel(context, month),
+                icon: Icon(Icons.movie_creation_outlined, color: current ? AppColors.gold : AppColors.rose),
+              ),
               IconButton(
                 tooltip: 'Share for Instagram',
                 onPressed: () => openTbrShare(context, month),

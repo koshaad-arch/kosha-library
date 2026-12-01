@@ -49,7 +49,7 @@ class IsbnHit {
     if (publisher.isEmpty) publisher = o.publisher;
     if (description.length < 40 && o.description.length > description.length) description = o.description;
     if (cover.isEmpty) cover = o.cover;
-    if (subjects.isEmpty) subjects = o.subjects;
+    if (o.subjects.isNotEmpty && !subjects.contains(o.subjects)) subjects = subjects.isEmpty ? o.subjects : '$subjects, ${o.subjects}';
     year ??= o.year;
     if (pages == null || pages! <= 0) pages = o.pages;
   }
@@ -207,6 +207,13 @@ class IsbnSources {
     if (r == null || r.statusCode != 200) return null;
     final ld = RegExp(r'<script type="application/ld\+json">([\s\S]*?)</script>').firstMatch(r.body)?.group(1);
     if (ld == null) return null;
+    // genre tags on the page, most important first: /genres/thriller …
+    final genres = <String>[];
+    for (final g in RegExp(r'goodreads\.com/genres/([a-z0-9-]+)').allMatches(r.body)) {
+      final x = g.group(1)!.replaceAll('-', ' ');
+      if (!genres.contains(x)) genres.add(x);
+      if (genres.length >= 6) break;
+    }
     try {
       final m = jsonDecode(ld) as Map;
       final name = _unescape('${m['name'] ?? ''}');
@@ -222,6 +229,7 @@ class IsbnSources {
             .join(', '),
         pages: m['numberOfPages'] is int ? m['numberOfPages'] as int : int.tryParse('${m['numberOfPages'] ?? ''}'),
         cover: '${m['image'] ?? ''}',
+        subjects: genres.join(', '),
       );
     } catch (_) {
       return null;

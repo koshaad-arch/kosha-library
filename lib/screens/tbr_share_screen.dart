@@ -15,6 +15,7 @@ import '../services/library_store.dart';
 import '../services/tbr_planner.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
+import 'reel_screen.dart';
 
 void openTbrShare(BuildContext context, String month) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => TbrShareScreen(month: month)));
@@ -150,6 +151,12 @@ class _TbrShareScreenState extends State<TbrShareScreen> {
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.ios_share),
             label: Text(busy ? 'Making the image…' : 'Share — pick Instagram'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: books.isEmpty ? null : () => openReel(context, widget.month),
+            icon: const Icon(Icons.movie_creation_outlined),
+            label: const Text('Make an Instagram Reel (video)'),
           ),
           const SizedBox(height: 6),
           const Text('The share sheet also has “Save to device” if you want to post it later.',

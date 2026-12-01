@@ -13,6 +13,7 @@ Copy-Item -Force .\setup_files\network_security_config.xml .\android\app\src\mai
 Copy-Item -Force .\setup_files\file_paths.xml .\android\app\src\main\res\xml\file_paths.xml
 New-Item -ItemType Directory -Force .\android\app\src\main\kotlin\com\koshagandhi\kosha_library | Out-Null
 Copy-Item -Force .\setup_files\MainActivity.kt .\android\app\src\main\kotlin\com\koshagandhi\kosha_library\MainActivity.kt
+Copy-Item -Force .\setup_files\ReelEncoder.kt .\android\app\src\main\kotlin\com\koshagandhi\kosha_library\ReelEncoder.kt
 
 # The barcode scanner needs Android 6.0 (API 23) or newer
 $gradle = if (Test-Path .\android\app\build.gradle.kts) { ".\android\app\build.gradle.kts" } else { ".\android\app\build.gradle" }
