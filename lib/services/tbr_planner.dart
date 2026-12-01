@@ -133,7 +133,7 @@ class TbrPlanner {
       bool ok(Book b, {bool force = false}) {
         if (done.contains(b.id)) return false;
         final s = season(b);
-        if (s != null && s != month && !force && !onlySeasonLeft) return false;
+        if (s != null && s != month && !onlySeasonLeft) return false;
         final sr = seriesOf(b);
         if (sr != null) {
           if (seriesUsed.contains(sr.$1)) return false;

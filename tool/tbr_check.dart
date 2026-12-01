@@ -33,4 +33,10 @@ void main() {
     }
   }
   print('TBR series order problems: $bad');
+  for (final e in plan.entries) {
+    for (final id in e.value) {
+      final s = TbrPlanner.season(byId[id]!);
+      if (s != null && s != TbrPlanner.dateOf(e.key).month) print('TBR SEASON WRONG ${byId[id]!.title} in ${e.key}');
+    }
+  }
 }
