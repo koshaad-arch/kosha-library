@@ -257,24 +257,34 @@ class ReelFrame extends StatelessWidget {
     final cw = cols == 2 ? 112.0 : 88.0;
     final cap = _seg(u, 1.0, 1.4);
     return Column(children: [
-      const SizedBox(height: 70),
+      const SizedBox(height: 56),
       _fade(_seg(u, 0, 0.3), Offset.zero,
           Text('$month ${ticks ? 'wrap-up' : 'TBR'}',
               style: GoogleFonts.playfairDisplay(fontSize: 30, fontWeight: FontWeight.w800, color: look.ink))),
-      const SizedBox(height: 18),
-      Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          for (var i = 0; i < grid.length; i++)
-            Transform.scale(
-              scale: Curves.easeOutBack.transform(_seg(u, 0.1 + i * 0.08, 0.5 + i * 0.08)),
-              child: _cover(grid[i], cw),
+      const SizedBox(height: 14),
+      Expanded(
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: 330,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (var i = 0; i < grid.length; i++)
+                    Transform.scale(
+                      scale: Curves.easeOutBack.transform(_seg(u, 0.1 + i * 0.08, 0.5 + i * 0.08)),
+                      child: _cover(grid[i], cw),
+                    ),
+                ],
+              ),
             ),
-        ],
+          ),
+        ),
       ),
-      const Spacer(),
+      const SizedBox(height: 10),
       _fade(cap, Offset(0, 12 * (1 - cap)),
           Text(ticks ? 'What should I read next?' : 'Which one should I read first?',
               textAlign: TextAlign.center, style: GoogleFonts.caveat(fontSize: 32, fontWeight: FontWeight.w700, color: look.accent))),
