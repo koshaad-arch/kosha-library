@@ -28,7 +28,8 @@ const kMoods = [
 const kFormats = ['Paperback', 'Hardcover', 'Kindle', 'eBook', 'Audiobook'];
 
 /// own = on your shelf · wish = need to buy · none = read/borrowed, not owned
-const kOwnLabels = {'own': '📚 Own it', 'wish': '🛒 Need to buy', 'none': "📖 Don't own"};
+/// own = on your shelf · ku = Kindle Unlimited (borrowed) · wish = need to buy · none = read/borrowed, not owned
+const kOwnLabels = {'own': '📚 Own', 'ku': '📲 Kindle Unl.', 'wish': '🛒 To buy', 'none': "📖 Not mine"};
 const kPriorities = ['High', 'Medium', 'Low'];
 
 class Book {
@@ -105,6 +106,7 @@ class Book {
 
   bool get isOwned => own == 'own';
   bool get isWish => own == 'wish';
+  bool get isKu => own == 'ku';
   bool get isDigital => format == 'Kindle' || format == 'eBook' || format == 'Audiobook';
   bool get hasReview => review.trim().isNotEmpty;
 

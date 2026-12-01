@@ -253,6 +253,71 @@ Future<void> importKindleFlow(BuildContext context) async {
   if (context.mounted) _snack(context, msg);
 }
 
+/// Kindle library list (ASIN, Title, Author(s), Origin, Read Status…): a file
+/// (CSV / Excel) or text pasted from a spreadsheet.
+Future<void> importKindleLibraryFlow(BuildContext context) async {
+  final store = context.read<LibraryStore>();
+  final how = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Kindle library list'),
+      content: const Text('Your list of Kindle books with ASIN, Title, Author(s), Origin (purchase / kindle_unlimited) '
+          'and Read Status. Choose the file, or copy the rows from your spreadsheet and paste them.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, 'paste'), child: const Text('Paste rows')),
+        FilledButton(onPressed: () => Navigator.pop(c, 'file'), child: const Text('Choose file')),
+      ],
+    ),
+  );
+  if (how == null || !context.mounted) return;
+  List<Map<String, String>> rows;
+  if (how == 'file') {
+    final f = await FileChannel.pick();
+    if (f == null) return;
+    try {
+      rows = _rowsFromFile(f.$1, f.$2);
+      if (rows.isNotEmpty && rows.first.length == 1) rows = LibraryStore.tableMaps(FileChannel.text(f.$2));
+    } catch (_) {
+      if (context.mounted) _snack(context, 'Could not read that file — save it as CSV and try again.');
+      return;
+    }
+  } else {
+    final ctl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Paste your Kindle list'),
+        content: SizedBox(
+          width: 400,
+          child: TextField(
+            controller: ctl,
+            maxLines: 12,
+            minLines: 8,
+            decoration: const InputDecoration(
+              hintText: 'Include the header row:\nISBN / ASIN (Amazon ID)  Link  Acquired Date  Read Status  Type  Origin  Title  Author(s)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Import')),
+        ],
+      ),
+    );
+    if (text == null || text.trim().isEmpty) return;
+    rows = LibraryStore.tableMaps(text);
+  }
+  if (!LibraryStore.isKindleLibrary(rows)) {
+    if (context.mounted) {
+      _snack(context, 'That doesn’t look like a Kindle list — it needs the header row with ASIN, Title and Origin or Read Status.');
+    }
+    return;
+  }
+  final msg = store.importKindleLibrary(rows);
+  if (context.mounted) _snack(context, msg);
+}
+
 Future<void> restoreBackupFlow(BuildContext context) async {
   final store = context.read<LibraryStore>();
   final f = await FileChannel.pick();
@@ -339,6 +404,11 @@ class SettingsScreen extends StatelessWidget {
               icon: const Icon(Icons.tablet_android),
               label: const Text('Import Kindle highlights'),
               onPressed: () => importKindleFlow(context),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.library_books_outlined),
+              label: const Text('Import Kindle library list'),
+              onPressed: () => importKindleLibraryFlow(context),
             ),
           ]),
         ),
@@ -521,6 +591,11 @@ class _ImportPanel extends StatelessWidget {
       rows = _rowsFromFile(f.$1, f.$2);
     } catch (_) {
       if (context.mounted) _snack(context, 'Could not read that file — save it as CSV and try again.');
+      return;
+    }
+    if (LibraryStore.isKindleLibrary(rows)) {
+      final m = store.importKindleLibrary(rows);
+      if (context.mounted) _snack(context, m);
       return;
     }
     final (msg, gone) = store.importOwned(rows, f.$1);

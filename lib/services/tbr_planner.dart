@@ -60,7 +60,9 @@ class TbrPlanner {
   /// Which series a book is in, and where: exact title first, then a title that
   /// starts with a series title followed by ":" " (" or " -" (so "The Housemaid's
   /// Secret" is not mistaken for "The Housemaid").
-  static (int, int)? seriesOf(Book b) => _seriesCache.putIfAbsent(b.title, () {
+  static final _dynSeries = <String, int>{};
+
+  static (int, int)? seriesOf(Book b) => _seriesCache.putIfAbsent('${b.title}|${b.subtitle}', () {
         final t = norm(b.title);
         for (var i = 0; i < _series.length; i++) {
           for (var k = 0; k < _series[i].length; k++) {
@@ -72,6 +74,15 @@ class TbrPlanner {
           for (var k = 0; k < _series[i].length; k++) {
             final s = _series[i][k].toLowerCase();
             if (low.startsWith(s) && RegExp(r'^\s*([:(\-–]|book\b|$)').hasMatch(low.substring(s.length))) return (i, k);
+          }
+        }
+        // series written on the book itself: "Aspen Ridge, #2" or "(Aspen Ridge Book 2)"
+        final m = RegExp(r'([^·(),]+?),?\s+(?:#|Book\s+)(\d+)\b', caseSensitive: false).firstMatch('${b.subtitle} · ${b.title}');
+        if (m != null) {
+          final name = norm(m[1]!.replaceAll(RegExp(r'\s+series$', caseSensitive: false), ''));
+          if (name.length >= 3) {
+            final id = _dynSeries.putIfAbsent(name, () => 1000 + _dynSeries.length);
+            return (id, int.parse(m[2]!));
           }
         }
         return null;

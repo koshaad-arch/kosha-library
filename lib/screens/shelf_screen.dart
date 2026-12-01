@@ -452,6 +452,7 @@ class _FilterBarState extends State<_FilterBar> {
       ('wish', '🛒 Wishlist'),
       ('reviewed', '✍ Reviews'),
       ('digital', '📱 Digital'),
+      ('ku', '📲 Kindle Unlimited'),
       ('physical', '📚 Physical'),
     ];
     return Material(

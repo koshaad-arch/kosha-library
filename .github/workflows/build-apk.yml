@@ -28,6 +28,7 @@ jobs:
           dart run tool/tbr_check.dart >> build.log 2>&1 || true
           dart run tool/suggest_check.dart >> build.log 2>&1 || true
           flutter test test/dashboard_test.dart >> build.log 2>&1 || true
+          flutter test test/kindle_import_test.dart >> build.log 2>&1 || true
           bash tool/get_fonts.sh >> build.log 2>&1 || true
           flutter test test/share_preview_test.dart >> build.log 2>&1 || true
           ls build/previews >> build.log 2>&1 || true

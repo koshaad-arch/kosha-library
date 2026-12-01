@@ -437,6 +437,7 @@ class LibraryStore extends ChangeNotifier {
         'fav' => b.fav,
         'own' => b.isOwned,
         'wish' => b.isWish,
+        'ku' => b.isKu,
         'ownunread' => b.isOwned && b.status == ReadStatus.tbr,
         'readyr' => b.status == ReadStatus.read && b.end?.year == DateTime.now().year,
         'reviewed' => b.hasReview,
@@ -449,6 +450,7 @@ class LibraryStore extends ChangeNotifier {
     'all': 'All', 'reading': 'Reading', 'tbr': 'Want to read', 'read': 'Read', 'dnf': 'Did not finish',
     'fav': 'Favourites', 'own': 'Owned', 'wish': 'Wishlist', 'ownunread': 'Owned, not read yet',
     'readyr': 'Read this year', 'reviewed': 'Reviewed', 'digital': 'Kindle & e-books', 'physical': 'Physical books',
+    'ku': 'Kindle Unlimited',
   };
 
   int count(String status) => _books.where((b) => matchesFilter(b, status)).length;
@@ -541,7 +543,7 @@ class LibraryStore extends ChangeNotifier {
           b.title, b.author, b.genre, b.status.label, b.rating == 0 ? '' : b.rating,
           Book.isoDate(b.start), Book.isoDate(b.end), b.pages, b.format, b.fav ? 'Yes' : '',
           b.moods.join('; '), b.review, b.isbn,
-          {'own': 'Owned', 'wish': 'Wishlist', 'none': 'Not owned'}[b.own] ?? 'Owned', b.price ?? '', b.amazonLink,
+          {'own': 'Owned', 'ku': 'Kindle Unlimited', 'wish': 'Wishlist', 'none': 'Not owned'}[b.own] ?? 'Owned', b.price ?? '', b.amazonLink,
         ].map(q).join(','));
     return [csvCols.join(','), ...rows].join('\n');
   }
@@ -622,7 +624,9 @@ class LibraryStore extends ChangeNotifier {
       if (moods.isNotEmpty) b.moods = moods.split(';').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
       if (v(r, 'Review').isNotEmpty) b.review = v(r, 'Review');
       final ownTxt = v(r, 'Owned');
-      if (ownTxt.isNotEmpty) b.own = ownTxt == 'Wishlist' ? 'wish' : ownTxt == 'Not owned' ? 'none' : 'own';
+      if (ownTxt.isNotEmpty) {
+        b.own = ownTxt == 'Wishlist' ? 'wish' : ownTxt == 'Not owned' ? 'none' : ownTxt == 'Kindle Unlimited' ? 'ku' : 'own';
+      }
       b.price = int.tryParse(v(r, 'Price')) ?? b.price;
       final link = v(r, 'Amazon link');
       if (link.startsWith('https://www.amazon') && link.contains('/dp/')) b.amz = link;
@@ -943,6 +947,142 @@ class LibraryStore extends ChangeNotifier {
     Future.delayed(const Duration(seconds: 2), findMissingPages);
     return 'Amazon wishlist: $added added · $moved moved to your wishlist · $ownedAlready skipped (already owned)'
         '${skipped > 0 ? ' · $skipped non-book items left out' : ''}.';
+  }
+
+  // ---------- Kindle library (Amazon "Content & Devices" style list) ----------
+  /// A table with ASIN + Origin / Acquired Date / Read Status columns.
+  static bool isKindleLibrary(List<Map<String, String>> rows) {
+    if (rows.isEmpty) return false;
+    String k(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final keys = rows.first.keys.map(k).toList();
+    return keys.any((x) => x.contains('asin')) && keys.any((x) => x == 'origin' || x == 'acquireddate' || x == 'readstatus');
+  }
+
+  /// Splits "Title: subtitle (Series Name Book 2)" into title, subtitle and
+  /// a series line ("Series Name, #2") kept in the subtitle.
+  static (String, String) splitKindleTitle(String raw) {
+    var t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    var series = '';
+    final m = RegExp(r'\s*\(([^()]*?)\)\s*$').firstMatch(t);
+    if (m != null) {
+      final inside = m[1]!.trim();
+      final sm = RegExp(r'^(.*?)(?:\s+Series)?(?:,)?\s+(?:Book|#|Vol\.?|Volume)\s*(\d+)$', caseSensitive: false).firstMatch(inside);
+      series = sm != null ? '${sm[1]!.trim()}, #${sm[2]}' : inside;
+      t = t.substring(0, m.start).trim();
+    }
+    var sub = '';
+    final c = t.indexOf(': ');
+    if (c > 1) {
+      sub = t.substring(c + 2).trim();
+      t = t.substring(0, c).trim();
+    }
+    final parts = [if (series.isNotEmpty) series, if (sub.isNotEmpty) sub];
+    return (t, parts.join(' · '));
+  }
+
+  static String _tidyAuthors(String a) {
+    final seen = <String>{};
+    return a
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .split(',')
+        .map((x) => x.trim())
+        .where((x) => x.isNotEmpty && x.toLowerCase() != 'multiple writers' && seen.add(x.toLowerCase()))
+        .join(', ');
+  }
+
+  /// Moods from the tropes Kindle titles list ("enemies to lovers", "dark"…).
+  static List<String> _tropeMoods(String s) {
+    final l = s.toLowerCase();
+    return [
+      if (RegExp(r'cozy|cosy|small town').hasMatch(l)) 'cozy',
+      if (RegExp(r'dark|bully|stalker|haunting|hunting').hasMatch(l)) 'dark',
+      if (RegExp(r'romance|lovers|love').hasMatch(l)) 'romantic',
+      if (RegExp(r'slow.?burn').hasMatch(l)) 'slow burn',
+      if (RegExp(r'mystery|murder|disappearance').hasMatch(l)) 'mysterious',
+      if (RegExp(r'satire|funny|comedy|grumpy').hasMatch(l)) 'funny',
+    ];
+  }
+
+  String importKindleLibrary(List<Map<String, String>> rows) {
+    var added = 0, linked = 0, ku = 0, bought = 0, read = 0;
+    for (final r in rows) {
+      final asin = pick(r, ['isbnasinamazonid', 'asin', 'isbnasin']).toUpperCase();
+      final rawTitle = pick(r, ['title']);
+      if (rawTitle.isEmpty) continue;
+      final author = _tidyAuthors(pick(r, ['authors', 'author']));
+      final link = pick(r, ['link', 'url']);
+      final origin = pick(r, ['origin']).toLowerCase();
+      final status = pick(r, ['readstatus', 'status']).toUpperCase();
+      final type = pick(r, ['type']).toLowerCase();
+      final dm = RegExp(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})').firstMatch(pick(r, ['acquireddate', 'date']));
+      final acquired = dm == null ? null : DateTime(int.parse(dm[3]!), int.parse(dm[2]!), int.parse(dm[1]!));
+      final (title, subtitle) = splitKindleTitle(rawTitle);
+      final isKu = origin.contains('unlimited') || origin == 'ku';
+      if (isKu) {
+        ku++;
+      } else {
+        bought++;
+      }
+
+      Book? b;
+      for (final x in _books) {
+        if (asin.isNotEmpty && x.kindleAsin == asin) {
+          b = x;
+          break;
+        }
+      }
+      b ??= findBook(title: title, author: author);
+      if (b != null) {
+        // already on the shelf (maybe as a paperback): just link the Kindle copy
+        if (b.asin.isEmpty && asin.startsWith('B')) b.asin = asin;
+        if (b.amz.isEmpty && link.startsWith('https://')) b.amz = link;
+        if (status == 'READ' && b.status != ReadStatus.read) {
+          b.status = ReadStatus.read;
+          read++;
+        }
+        if (b.own == 'wish' || b.own == 'none') b.own = isKu ? 'ku' : 'own';
+        linked++;
+        continue;
+      }
+      final nb = Book(
+        id: _newId('kl'),
+        title: title,
+        subtitle: subtitle,
+        author: author,
+        format: type.contains('audio') ? 'Audiobook' : 'Kindle',
+        own: isKu ? 'ku' : 'own',
+        asin: asin.startsWith('B') ? asin : '',
+        isbn: asin.startsWith('B') ? '' : asin,
+        amz: link.startsWith('https://') ? link : (asin.isNotEmpty ? 'https://www.amazon.in/dp/$asin' : ''),
+        status: status == 'READ' ? ReadStatus.read : ReadStatus.tbr,
+        added: acquired,
+      );
+      nb.moods = _tropeMoods(rawTitle);
+      final g = GenreFinder.known(nb);
+      nb.genre = g.isNotEmpty ? g : BookLookup.guessGenre('$subtitle $rawTitle', allowOther: false);
+      if (asin.startsWith('B')) nb.coverUrl = 'https://m.media-amazon.com/images/P/$asin.01._SCLZZZZZZZ_.jpg';
+      if (nb.status == ReadStatus.read) read++;
+      _books.add(nb);
+      added++;
+    }
+    _scheduleSave();
+    notifyListeners();
+    Future.delayed(const Duration(seconds: 2), () => findMissingPages());
+    return 'Kindle library: $added added, $linked already here (Kindle copy linked) · '
+        '$ku Kindle Unlimited, $bought bought · $read marked read.';
+  }
+
+  /// Rows from pasted text: tab-separated (copied from a sheet) or CSV.
+  static List<Map<String, String>> tableMaps(String text) {
+    final t = text.replaceFirst('﻿', '').trim();
+    final first = t.split('\n').first;
+    if (!first.contains('\t')) return csvMaps(t);
+    final lines = t.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
+    final h = lines.first.split('\t').map((e) => e.trim()).toList();
+    return lines.skip(1).map((l) {
+      final v = l.split('\t');
+      return {for (var i = 0; i < h.length; i++) h[i]: i < v.length ? v[i].trim() : ''};
+    }).toList();
   }
 
   // ---------- backup ----------
