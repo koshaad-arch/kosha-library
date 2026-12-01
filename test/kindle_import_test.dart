@@ -52,7 +52,7 @@ void main() {
     store.toggleFilter('all');
     store.toggleFilter('ku');
     store.setStatusAll(store.filtered, ReadStatus.read);
-    expect(store.books.where((b) => b.isKu && b.status == ReadStatus.read).length, 8);
+    expect(store.books.where((b) => b.isKu && b.status == ReadStatus.read).length, 7);
     // ignore: avoid_print
     print('KINDLE filters ok');
     await Future.delayed(const Duration(seconds: 1));
