@@ -38,7 +38,7 @@ class TbrPlanner {
     ['Dharmayoddha Kalki', 'Satyayoddha Kalki', 'Mahayoddha Kalki'],
     [
       'The Adventures of Captain Underpants', 'Captain Underpants and the Attack of the Talking Toilets',
-      'Captain Underpants and the Invasion of the Incredibly Naughty Cafeteria Ladies',
+      'Captain Underpants and the Invasion of the Incredibly Naughty Cafeteria Ladies from Outer Space',
       'Captain Underpants and the Perilous Plot of Professor Poopypants',
       'Captain Underpants and the Wrath of the Wicked Wedgie Woman',
     ],
@@ -55,16 +55,27 @@ class TbrPlanner {
     ['The Fellowship of the Ring', 'The Two Towers', 'The Return of the King'],
   ];
 
-  static (int, int)? seriesOf(Book b) {
-    final t = norm(b.title);
-    for (var i = 0; i < _series.length; i++) {
-      for (var k = 0; k < _series[i].length; k++) {
-        final s = norm(_series[i][k]);
-        if (t == s || t.startsWith(s)) return (i, k);
-      }
-    }
-    return null;
-  }
+  static final _seriesCache = <String, (int, int)?>{};
+
+  /// Which series a book is in, and where: exact title first, then a title that
+  /// starts with a series title followed by ":" " (" or " -" (so "The Housemaid's
+  /// Secret" is not mistaken for "The Housemaid").
+  static (int, int)? seriesOf(Book b) => _seriesCache.putIfAbsent(b.title, () {
+        final t = norm(b.title);
+        for (var i = 0; i < _series.length; i++) {
+          for (var k = 0; k < _series[i].length; k++) {
+            if (t == norm(_series[i][k])) return (i, k);
+          }
+        }
+        final low = b.title.toLowerCase();
+        for (var i = 0; i < _series.length; i++) {
+          for (var k = 0; k < _series[i].length; k++) {
+            final s = _series[i][k].toLowerCase();
+            if (low.startsWith(s) && RegExp(r'^\s*([:(\-–]|book\b|$)').hasMatch(low.substring(s.length))) return (i, k);
+          }
+        }
+        return null;
+      });
 
   static const _longTitles = {
     '112263', 'it', 'thelordoftherings', 'kaneandabel', 'sapiens', 'theshining', 'thegreenmile',

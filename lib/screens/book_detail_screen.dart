@@ -269,6 +269,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       onPressed: () {
                         store.setStatus(b, s);
                         if (s == ReadStatus.read && b.pages != null) _page.text = '${b.pages}';
+                        if (b.isWish && (s == ReadStatus.reading || s == ReadStatus.read)) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            duration: const Duration(seconds: 8),
+                            content: const Text('This book is on your wishlist. Did you buy it?'),
+                            action: SnackBarAction(label: 'Yes, I own it', onPressed: () => store.setOwn(b, 'own')),
+                          ));
+                        }
                       },
                       child: Text(s.label),
                     );

@@ -24,6 +24,7 @@ class _SuggestScreenState extends State<SuggestScreen> {
   String format = 'any';
   bool mix = true;
   bool wish = false;
+  bool kids = false;
   int seed = DateTime.now().millisecondsSinceEpoch;
 
   @override
@@ -37,6 +38,7 @@ class _SuggestScreenState extends State<SuggestScreen> {
       length: length,
       format: format,
       mixItUp: mix,
+      kids: kids,
       seed: seed,
     );
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
@@ -79,6 +81,13 @@ class _SuggestScreenState extends State<SuggestScreen> {
             value: wish,
             onChanged: (v) => setState(() => wish = v),
             title: const Text('Include books I’d need to buy'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: kids,
+            onChanged: (v) => setState(() => kids = v),
+            title: const Text('Children’s books'),
+            subtitle: const Text('Suggest from the kids’ shelf instead'),
           ),
           const SizedBox(height: 4),
           Row(children: [

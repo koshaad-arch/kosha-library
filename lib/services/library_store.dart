@@ -203,6 +203,8 @@ class LibraryStore extends ChangeNotifier {
         addedAt: d(v(r, 'Date Added')),
         pages: int.tryParse(v(r, 'Number of Pages')),
         year: int.tryParse(v(r, 'Original Publication Year')) ?? int.tryParse(v(r, 'Year Published')),
+        owned: (int.tryParse(v(r, 'Owned Copies')) ?? 0) > 0 ||
+            v(r, 'Bookshelves').toLowerCase().split(RegExp(r',\s*')).any((x) => x.contains('owned') || x == 'own' || x.contains('my-books')),
       ));
     }
     final (added, updated) = _mergeGoodreads(items);
@@ -241,7 +243,7 @@ class LibraryStore extends ChangeNotifier {
           pages: g.pages,
           year: g.year,
           added: g.addedAt,
-          own: g.status == ReadStatus.tbr ? 'wish' : 'none',
+          own: g.owned ? 'own' : (g.status == ReadStatus.tbr ? 'wish' : 'none'),
         );
         _books.add(b);
         if (g.grId.isNotEmpty) byGr[g.grId] = b;
@@ -249,6 +251,7 @@ class LibraryStore extends ChangeNotifier {
         added++;
       }
       if (g.grId.isNotEmpty) b.goodreadsId = g.grId;
+      if (g.owned && b.own != 'own') b.own = 'own';
       final fmt = GrItem.formatOf(g.binding);
       if (fmt.isNotEmpty && (isNew || b.format == 'Paperback')) b.format = fmt;
       if (b.isbn.isEmpty && g.isbn.isNotEmpty) b.isbn = g.isbn;
@@ -1014,6 +1017,26 @@ class LibraryStore extends ChangeNotifier {
     }
     tbrPlan.putIfAbsent(toKey, () => []).add(id);
     tbrPlan.removeWhere((_, v) => v.isEmpty);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Puts [newId] where [oldId] was; [oldId] goes to the month [newId] came
+  /// from, or out of the plan if [newId] wasn't planned.
+  void swapTbr(String oldId, String newId) {
+    final at = tbrMonthOf(oldId);
+    if (at == null) return;
+    final from = tbrMonthOf(newId);
+    final list = tbrPlan[at]!;
+    final i = list.indexOf(oldId);
+    if (from != null) {
+      final fl = tbrPlan[from]!;
+      final j = fl.indexOf(newId);
+      fl[j] = oldId;
+      list[i] = newId;
+    } else {
+      list[i] = newId;
+    }
     _scheduleSave();
     notifyListeners();
   }

@@ -16,6 +16,8 @@ void main() {
     final r = Suggester.suggest(candidates: pool, library: all, mood: m, seed: 1);
     print('SUGGEST ${m.name} (${sw.elapsedMilliseconds} ms): ${r.map((s) => '${s.book.title} [${s.why.join('; ')}]').join(' | ')}');
   }
+  final k = Suggester.suggest(candidates: pool, library: all, kids: true, seed: 1);
+  print('SUGGEST kids: ${k.map((s) => s.book.title).join(' | ')}');
   final q = Suggester.suggest(candidates: pool, library: all, length: Length.quick, seed: 1);
   print('SUGGEST quick: ${q.map((s) => s.book.title).join(' | ')}');
 }

@@ -4,6 +4,7 @@ import '../models/book.dart';
 class GrItem {
   final String grId, title, author, isbn, review, imageUrl, description, shelf, binding;
   final double rating;
+  final bool owned; // Goodreads "Owned Copies" > 0 or on an "owned" shelf
   final DateTime? readAt, addedAt;
   final int? pages, year;
   GrItem({
@@ -21,6 +22,7 @@ class GrItem {
     required this.pages,
     required this.year,
     this.binding = '',
+    this.owned = false,
   });
 
   /// Goodreads 'Binding' (e.g. Kindle Edition, Hardcover) -> the app's format.

@@ -310,6 +310,19 @@ class _MonthCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             for (final b in books) _BookRow(book: b, month: month, onDark: current),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: current ? AppColors.gold : AppColors.rose),
+                onPressed: () async {
+                  final store = context.read<LibraryStore>();
+                  final id = await pickBookForTbr(context, 'Add to ${TbrPlanner.label(month)}', month: month);
+                  if (id != null) store.moveTbr(id, month);
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Add a book'),
+              ),
+            ),
           ],
         ),
       ),
@@ -369,6 +382,7 @@ class _BookRow extends StatelessWidget {
             onSelected: (v) => _act(context, store, v),
             itemBuilder: (_) => [
               if (!reading && !done) const PopupMenuItem(value: 'reading', child: Text('Start reading')),
+              const PopupMenuItem(value: 'swap', child: Text('Swap for another book…')),
               const PopupMenuItem(value: 'next', child: Text('Push to next month')),
               const PopupMenuItem(value: 'move', child: Text('Move to another month…')),
               const PopupMenuItem(value: 'remove', child: Text('Take out of the plan')),
@@ -387,6 +401,19 @@ class _BookRow extends StatelessWidget {
         store.moveTbr(book.id, TbrPlanner.nextKey(month));
       case 'remove':
         store.removeFromTbr(book.id);
+      case 'swap':
+        final id = await pickBookForTbr(context, 'Swap “${book.title}” for…', month: month, exclude: book.id);
+        if (id != null) {
+          final from = store.tbrMonthOf(id);
+          store.swapTbr(book.id, id);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(from == null
+                  ? 'Swapped. “${book.title}” is out of the plan.'
+                  : 'Swapped. “${book.title}” moved to ${TbrPlanner.label(from)}.'),
+            ));
+          }
+        }
       case 'move':
         final now = store.tbrThisMonth;
         final keys = <String>{...store.tbrPlan.keys.where((k) => k.compareTo(now) >= 0)};
@@ -461,6 +488,91 @@ class TbrHeaderCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// Lets you choose an unread book (search by title or author). Returns its id.
+Future<String?> pickBookForTbr(BuildContext context, String title, {required String month, String? exclude}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _BookPicker(title: title, month: month, exclude: exclude),
+  );
+}
+
+class _BookPicker extends StatefulWidget {
+  final String title, month;
+  final String? exclude;
+  const _BookPicker({required this.title, required this.month, this.exclude});
+  @override
+  State<_BookPicker> createState() => _BookPickerState();
+}
+
+class _BookPickerState extends State<_BookPicker> {
+  String q = '';
+  bool wish = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final ql = q.toLowerCase();
+    final list = store
+        .tbrPool(includeWish: wish)
+        .where((b) => b.id != widget.exclude && store.tbrMonthOf(b.id) != widget.month)
+        .where((b) => ql.isEmpty || '${b.title} ${b.author} ${b.genre}'.toLowerCase().contains(ql))
+        .toList()
+      ..sort((a, b) {
+        final pa = store.tbrMonthOf(a.id) == null ? 0 : 1, pb = store.tbrMonthOf(b.id) == null ? 0 : 1;
+        return pa != pb ? pa.compareTo(pb) : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.85,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.title, style: serif(20)),
+            const SizedBox(height: 10),
+            TextField(
+              autofocus: false,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search title, author or genre'),
+              onChanged: (v) => setState(() => q = v),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: wish,
+              onChanged: (v) => setState(() => wish = v ?? false),
+              title: const Text('Show wishlist books too'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+          ]),
+        ),
+        Expanded(
+          child: list.isEmpty
+              ? const Center(child: Text('No unread books match.'))
+              : ListView.builder(
+                  itemCount: list.length,
+                  itemBuilder: (c, i) {
+                    final b = list[i];
+                    final at = store.tbrMonthOf(b.id);
+                    return ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: BookCover(book: b, width: 32, showReal: store.showCovers),
+                      ),
+                      title: Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text([
+                        if (b.author.isNotEmpty) b.author,
+                        at == null ? 'Not planned yet' : 'Planned for ${TbrPlanner.label(at)}',
+                      ].join(' · ')),
+                      onTap: () => Navigator.pop(context, b.id),
+                    );
+                  },
+                ),
+        ),
+      ]),
     );
   }
 }

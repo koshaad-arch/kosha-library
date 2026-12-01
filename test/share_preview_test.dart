@@ -1,0 +1,82 @@
+// Renders every share template (post + story) to build/previews/*.png so the
+// designs can be looked at. Fonts come from tool/get_fonts.sh.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:kosha_library/models/book.dart';
+import 'package:kosha_library/screens/tbr_share_screen.dart';
+
+Future<void> _font(String file, List<String> families) async {
+  final f = File('tool/fonts/$file');
+  if (!f.existsSync()) return;
+  final bytes = f.readAsBytesSync();
+  for (final fam in families) {
+    final l = FontLoader(fam)..addFont(Future.value(ByteData.view(bytes.buffer)));
+    await l.load();
+  }
+}
+
+List<String> _names(String fam, {bool italic = false}) => [
+      for (final w in ['regular', '100', '200', '300', '400', '500', '600', '700', '800', '900'])
+        italic ? '${fam}_${w == 'regular' ? 'italic' : '${w}italic'}' : '${fam}_$w',
+      if (!italic) fam,
+    ];
+
+void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  testWidgets('render share templates', (t) async {
+    await _font('Caveat.ttf', _names('Caveat'));
+    await _font('PlayfairDisplay.ttf', _names('PlayfairDisplay'));
+    await _font('PlayfairDisplay-Italic.ttf', _names('PlayfairDisplay', italic: true));
+    await _font('DMSerifDisplay.ttf', _names('DMSerifDisplay'));
+    await _font('DMSerifDisplay-Italic.ttf', _names('DMSerifDisplay', italic: true));
+    await _font('Inter.ttf', _names('Inter'));
+    await _font('Fraunces.ttf', [..._names('Fraunces'), ..._names('Fraunces', italic: true)]);
+    await _font('Inter.ttf', ['Roboto']);
+    await _font('NotoEmoji.ttf', ['NotoEmoji']);
+
+    final all = (jsonDecode(File('tool/sample_books.json').readAsStringSync()) as List)
+        .map((e) => Book.fromJson(Map<String, dynamic>.from(e as Map)))
+        .where((b) => b.status == ReadStatus.tbr)
+        .toList();
+    final books = all.take(8).toList();
+    books[1].status = ReadStatus.read;
+    books[3].status = ReadStatus.read;
+
+    t.view.physicalSize = const Size(900, 1500);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Directory('build/previews').createSync(recursive: true);
+
+    for (final tpl in Template.values) {
+      for (final story in [false, true]) {
+        final key = GlobalKey();
+        await t.pumpWidget(MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['NotoEmoji']),
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(key: key, child: tbrTemplate(tpl, books, '2026-12', story: story, ticks: story)),
+          ),
+        ));
+        await t.pump(const Duration(milliseconds: 100));
+        final name = '${tpl.name}-${story ? 'story' : 'post'}';
+        await t.runAsync(() async {
+          final box = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+          final img = await box.toImage(pixelRatio: 2);
+          final png = await img.toByteData(format: ui.ImageByteFormat.png);
+          File('build/previews/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+        });
+        // ignore: avoid_print
+        print('PREVIEW $name ok');
+      }
+    }
+  });
+}
