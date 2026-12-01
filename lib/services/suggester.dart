@@ -139,7 +139,7 @@ class Suggester {
         final w = _moodWords[mood]?.hasMatch(b.title) ?? false;
         if (!g && !t && !w) continue;
         score += (g ? 3 : 0) + (t ? 3 : 0) + (w ? 1.5 : 0);
-        why.add('Fits a ${mood.label.replaceAll(RegExp(r'^\W+'), '').toLowerCase()} mood');
+        why.add('Matches your ${mood.label.replaceAll(RegExp(r'^\W+'), '').toLowerCase()} mood');
       }
 
       // series order: next in a series you started, and never jump ahead

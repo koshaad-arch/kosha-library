@@ -36,6 +36,7 @@ jobs:
           files: |
             shot*.png
             emu.log
+            tiles.txt
           make_latest: false
 # run 1795799737
 # rerun 3

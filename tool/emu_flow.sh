@@ -10,7 +10,7 @@ import re,html,sys
 x=open('/tmp/ui.xml',encoding='utf-8',errors='ignore').read()
 t=[html.unescape(m) for m in re.findall(r'content-desc=\"([^\"]*)\"',x)]
 print(' | '.join(s.replace(chr(10),' ') for s in t if any(k in s for k in ['books owned','books read','reading now','not read','wishlist','pages read','on your shelf'])))
-")"; }
+")" | tee -a tiles.txt; }
 adb install -r app.apk
 adb push tool/sample_library.csv /sdcard/Download/my-library.csv
 adb shell monkey -p com.koshagandhi.kosha_library -c android.intent.category.LAUNCHER 1
@@ -20,35 +20,32 @@ tap "my-library" || { tap "Downloads"; sleep 3; tap "my-library"; }
 sleep 12
 adb exec-out screencap -p > shot1-imported.png
 tiles "after import"
-# open a book from the list and change its status
-for k in 1 2 3; do adb shell input swipe 540 1700 540 900 300; sleep 1; done
-sleep 2
+back() { tap "Back" || adb shell input keyevent 4; sleep 3; }
+totop() { for k in 1 2 3 4; do adb shell input swipe 540 900 540 1800 300; sleep 1; done; }
+# open an unread book from the "owned, not read" tile and change its status
+tap "owned, not read" ; sleep 3
 adb exec-out screencap -p > shot2-list.png
-tap "31 Days of Wonder" ; sleep 4
+tap "A Brief History in Time" ; sleep 4
 adb exec-out screencap -p > shot3-detail.png
 tap "Reading" ; sleep 2
-adb shell input keyevent 4 ; sleep 3
-for k in 1 2 3 4; do adb shell input swipe 540 700 540 1900 300; sleep 1; done
+adb exec-out screencap -p > shot3b-reading-set.png
+back ; totop
 tiles "after Reading"
 adb exec-out screencap -p > shot4-after-reading.png
-for k in 1 2 3; do adb shell input swipe 540 1700 540 900 300; sleep 1; done
-tap "31 Days of Wonder" ; sleep 4
+tap "reading now" ; sleep 3
+tap "A Brief History in Time" ; sleep 4
 tap "Did not finish" ; sleep 2
-adb shell input keyevent 4 ; sleep 3
-for k in 1 2 3 4; do adb shell input swipe 540 700 540 1900 300; sleep 1; done
+back ; totop
 tiles "after DNF"
 adb exec-out screencap -p > shot5-after-dnf.png
 # Monthly TBR
 tap "Plan a monthly TBR" ; sleep 3
 adb exec-out screencap -p > shot6-tbr-setup.png
-adb shell input swipe 300 1000 700 1000 400 ; sleep 1
 tap "Plan my" ; sleep 4
 adb exec-out screencap -p > shot7-tbr-plan.png
-dump; grep -o 'Planned[^"]*' /tmp/ui.xml | head -2
 tap "Share for Instagram" ; sleep 6
 adb exec-out screencap -p > shot8-share.png
-adb shell input keyevent 4 ; sleep 2
-adb shell input keyevent 4 ; sleep 3
+back ; back
 tiles "back on shelf"
 tap "What should I read next?" ; sleep 4
 adb exec-out screencap -p > shot9-suggest.png
