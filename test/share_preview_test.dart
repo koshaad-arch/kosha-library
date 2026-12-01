@@ -61,9 +61,11 @@ void main() {
         await t.pumpWidget(MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['NotoEmoji']),
-          home: Align(
+          home: Material(
+            child: Align(
             alignment: Alignment.topLeft,
             child: RepaintBoundary(key: key, child: tbrTemplate(tpl, books, '2026-12', story: story, ticks: story)),
+          ),
           ),
         ));
         await t.pump(const Duration(milliseconds: 100));

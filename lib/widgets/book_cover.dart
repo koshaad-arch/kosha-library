@@ -151,18 +151,21 @@ class DesignedCover extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.fraunces(
-                    color: fg,
-                    fontWeight: FontWeight.w700,
-                    fontSize: (width * 0.115).clamp(10, 22).toDouble(),
-                    height: 1.1,
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: width < 50 ? 3 : 6,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.fraunces(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                      fontSize: (width * 0.13).clamp(5, 22).toDouble(),
+                      height: 1.1,
+                    ),
                   ),
                 ),
-                Text(
+                if (width >= 50)
+                  Text(
                   author,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

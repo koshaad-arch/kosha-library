@@ -350,7 +350,7 @@ class _Shelf extends StatelessWidget {
         SizedBox(height: p.story ? 18 : 8),
         Expanded(
           child: LayoutBuilder(builder: (c, box) {
-            final rowH = box.maxHeight / maxRows;
+            final rowH = box.maxHeight / math.max(2, rows.length);
             var cw = (box.maxWidth - 8 * perRow - 12) / (perRow + 0.6);
             if (cw * 1.5 > rowH - 22) cw = (rowH - 22) / 1.5;
             return Column(children: [
@@ -436,12 +436,21 @@ class _Editorial extends StatelessWidget {
         Expanded(
           flex: p.story ? 5 : 4,
           child: LayoutBuilder(builder: (c, box) {
-            final cols = 3;
+            final cols = grid.length <= 4 ? 2 : 3;
             final rows = (grid.length / cols).ceil().clamp(1, 3);
-            var cw = (box.maxWidth - 10 * (cols - 1)) / cols;
-            final fh = (box.maxHeight - 10 * (rows - 1)) / rows;
+            var cw = (box.maxWidth - 12 * (cols - 1)) / cols;
+            final fh = (box.maxHeight - 12 * (rows - 1)) / rows;
             if (cw * 1.5 > fh) cw = fh / 1.5;
-            return Wrap(spacing: 10, runSpacing: 10, children: [for (final b in grid) _cover(p, b, cw, radius: 0)]);
+            return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var r = 0; r < rows; r++)
+                Padding(
+                  padding: EdgeInsets.only(bottom: r == rows - 1 ? 0 : 12),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (final b in grid.skip(r * cols).take(cols))
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: _cover(p, b, cw, radius: 0)),
+                  ]),
+                ),
+            ]);
           }),
         ),
         const Divider(color: ink, thickness: 1.2, height: 16),
@@ -631,13 +640,16 @@ class _Journal extends StatelessWidget {
           right: 20,
           bottom: p.story ? 34 : 12,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (var i = 0; i < thumbs.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Transform.rotate(angle: (i.isEven ? -1 : 1) * 0.05, child: _cover(p, thumbs[i], p.story ? 44 : 36, radius: 2)),
-                ),
-            ]),
+            LayoutBuilder(builder: (c, box) {
+              final w = math.min(p.story ? 44.0 : 38.0, (box.maxWidth - 8.0 * thumbs.length) / thumbs.length);
+              return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                for (var i = 0; i < thumbs.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Transform.rotate(angle: (i.isEven ? -1 : 1) * 0.05, child: _cover(p, thumbs[i], w, radius: 2)),
+                  ),
+              ]);
+            }),
             const SizedBox(height: 4),
             Text('#tbr #bookstagram #bookjournal', style: GoogleFonts.caveat(fontSize: 16, color: const Color(0xFF7D8799))),
           ]),
