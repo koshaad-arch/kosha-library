@@ -584,18 +584,21 @@ class _Tiles extends StatelessWidget {
       ('own', '📚', '${owned.length}', 'books owned', '$pctR% of them read', pctR / 100.0),
       ('read', '✅', '${read.length}', 'books read', '${yr.length} in $year$avg', null),
       ('reading', '📖', '${reading.length}', 'reading now', reading.isEmpty ? 'nothing open' : reading.first.title + (reading.length > 1 ? ' +${reading.length - 1}' : ''), null),
+      ('tbr', '🔖', '${store.count('tbr')}', 'want to read', '$ownUnread of them owned', null),
       ('ownunread', '⏳', '$ownUnread', 'owned, not read', ownUnread > 0 ? 'your to-read pile' : 'all caught up!', null),
+      ('dnf', '🚫', '${store.count('dnf')}', 'did not finish', store.count('dnf') == 0 ? 'none — nice!' : 'set aside', null),
+      ('fav', '♥', '${store.count('fav')}', 'favourites', 'books you loved', null),
       ('wish', '🛒', '${wish.length}', 'on the wishlist', wTot > 0 ? '₹${n(wTot)} total' : 'books to buy', null),
       ('pages', '📄', n(store.pagesRead), 'pages read', '${n(pYr)} in $year', null),
     ];
-    final cols = MediaQuery.sizeOf(context).width > 700 ? 6 : 3;
+    final cols = MediaQuery.sizeOf(context).width > 1000 ? 9 : 3;
     return GridView.count(
       crossAxisCount: cols,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
-      childAspectRatio: cols == 6 ? 0.95 : 0.74,
+      childAspectRatio: cols == 9 ? 0.8 : 0.74,
       children: tiles.map((t) {
         final on = store.statusFilter == t.$1;
         return Material(
@@ -616,9 +619,13 @@ class _Tiles extends StatelessWidget {
                   FittedBox(child: Text(t.$3, style: serif(22, color: const Color(0xFFFBEEF2)))),
                   Text(t.$4, maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Color(0xFFF1DBE5), fontSize: 12, fontWeight: FontWeight.w700, height: 1.15)),
-                  const Spacer(),
-                  Text(t.$5, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFD6B7C6), fontSize: 11, height: 1.2)),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Text(t.$5, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFFD6B7C6), fontSize: 11, height: 1.2)),
+                    ),
+                  ),
                   if (t.$6 != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),

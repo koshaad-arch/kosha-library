@@ -26,6 +26,9 @@ void main() {
     final b = Book(id: 'b', title: 'Beta', author: 'Y', pages: 200, status: ReadStatus.read, end: DateTime.now());
     store.add(a);
     store.add(b);
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
     await t.pumpWidget(ChangeNotifierProvider.value(
       value: store,
       child: const MaterialApp(home: Scaffold(body: ShelfScreen())),
@@ -49,7 +52,7 @@ void main() {
 
     store.setStatus(a, ReadStatus.dnf);
     await t.pump(const Duration(seconds: 1));
-    expectTiles('Alpha → DNF', {'reading now': '0', 'owned, not read': '0', 'books read': '1'});
+    expectTiles('Alpha → DNF', {'reading now': '0', 'owned, not read': '0', 'books read': '1', 'did not finish': '1', 'want to read': '0'});
 
     store.setStatus(a, ReadStatus.read);
     await t.pump(const Duration(seconds: 1));
@@ -57,7 +60,7 @@ void main() {
 
     store.setStatus(a, ReadStatus.tbr);
     await t.pump(const Duration(seconds: 1));
-    expectTiles('Alpha → want to read', {'books read': '1', 'owned, not read': '1', 'pages read': '200'});
+    expectTiles('Alpha → want to read', {'books read': '1', 'owned, not read': '1', 'pages read': '200', 'want to read': '1', 'did not finish': '0'});
 
     store.add(Book(id: 'c', title: 'Gamma', author: 'Z'));
     await t.pump(const Duration(seconds: 1));
