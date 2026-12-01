@@ -537,9 +537,9 @@ class _Fan extends StatelessWidget {
                         left: 170 - cw / 2,
                         child: Transform.rotate(
                           alignment: Alignment.bottomCenter,
-                          angle: n == 1 ? 0 : -spread / 2 + spread * i / (n - 1),
+                          angle: n == 1 ? 0.0 : -spread / 2 + spread * i / (n - 1),
                           child: Transform.translate(
-                            offset: Offset(0, -((i - (n - 1) / 2).abs() < 0.6 ? 14 : 0)),
+                            offset: Offset(0, -((i - (n - 1) / 2).abs() < 0.6 ? 14.0 : 0.0)),
                             child: _cover(p, shown[i], cw, radius: 4),
                           ),
                         ),
