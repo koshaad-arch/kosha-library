@@ -8,6 +8,7 @@ import '../services/tbr_planner.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
 import 'book_detail_screen.dart';
+import 'suggest_screen.dart';
 import 'tbr_share_screen.dart';
 
 void openTbr(BuildContext context) =>
@@ -25,6 +26,7 @@ class TbrScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Monthly TBR'),
         actions: [
+          IconButton(tooltip: 'What should I read next?', onPressed: () => openSuggest(context), icon: const Icon(Icons.auto_awesome)),
           if (months.isNotEmpty)
             PopupMenuButton<String>(
               onSelected: (v) => _menu(context, store, v),
