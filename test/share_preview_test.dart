@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kosha_library/models/book.dart';
+import 'package:kosha_library/screens/book_reel_screen.dart';
 import 'package:kosha_library/screens/reel_screen.dart';
 import 'package:kosha_library/screens/tbr_share_screen.dart';
 
@@ -42,6 +43,7 @@ void main() {
     await _font('Fraunces.ttf', [..._names('Fraunces'), ..._names('Fraunces', italic: true)]);
     await _font('Inter.ttf', ['Roboto']);
     await _font('NotoEmoji.ttf', ['NotoEmoji']);
+    await _font('Montserrat.ttf', _names('Montserrat'));
 
     final all = (jsonDecode(File('tool/sample_books.json').readAsStringSync()) as List)
         .map((e) => Book.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -55,6 +57,46 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     Directory('build/previews').createSync(recursive: true);
+
+    // a few frames of the per-book reel
+    final rb = Book(
+      id: 'r1',
+      title: 'Crave Me',
+      subtitle: 'Aspen Ridge, #2 · A Small Town, Enemies to Lovers, Workplace Romance',
+      author: 'Jenn Plummer',
+      genre: 'Romance',
+      pages: 380,
+      currentPage: 142,
+      rating: 4.5,
+      status: ReadStatus.reading,
+      quote: 'He looked at me like I was the only warm thing in a cold town, and I hated how much I liked it.',
+    )..moods = ['cozy', 'romantic', 'slow burn'];
+    final sc = bookReelScenes(rb, BookReelText.tropes(rb).length);
+    // ignore: avoid_print
+    print('BOOKREEL scenes ${sc.map((x) => '${x.$1}@${x.$2.toStringAsFixed(1)}').join(' ')} tropes ${BookReelText.tropes(rb)}');
+    for (final x in sc) {
+      final ft = (x.$3 + x.$4) / 2;
+      final key = GlobalKey();
+      await t.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Material(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: key,
+              child: BookReelFrame(t: ft, book: rb, hook: BookReelText.hook(rb), tropes: BookReelText.tropes(rb), hoursLeft: 4.2, real: false),
+            ),
+          ),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+      await t.runAsync(() async {
+        final box = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final img = await box.toImage(pixelRatio: 1);
+        final png = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('build/previews/bookreel-${x.$1}.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
 
     // a few frames of the reel
     for (final ft in [0.3, 1.0, 2.0, 2.45, 3.0, 2.2 + 1.5 * 8 + 0.6, 2.2 + 1.5 * 8 + 2.0]) {

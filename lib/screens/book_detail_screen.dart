@@ -9,6 +9,7 @@ import '../services/goodreads_sync.dart';
 import '../services/library_store.dart';
 import '../services/reading_log.dart';
 import '../widgets/reading_bar.dart';
+import 'book_reel_screen.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
 import '../widgets/star_rating.dart';
@@ -152,6 +153,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          IconButton(
+            tooltip: 'Instagram Reel',
+            onPressed: () => openBookReel(context, b),
+            icon: const Icon(Icons.movie_creation_outlined),
+          ),
           IconButton(
             tooltip: b.fav ? 'Remove favourite' : 'Mark as favourite',
             onPressed: () {
@@ -360,7 +366,14 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           if (b.status == ReadStatus.reading) ...[
             label('Where are you up to?'),
             ReadingControls(book: b),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: AppColors.rose),
+              onPressed: () => openBookReel(context, b),
+              icon: const Icon(Icons.movie_creation_outlined, size: 18),
+              label: const Text('Make a “Currently reading” Reel'),
+            ),
+            const SizedBox(height: 4),
             _PaceLine(book: b),
             const SizedBox(height: 10),
             ClipRRect(
