@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/book.dart';
 import '../services/file_channel.dart';
 import '../services/library_store.dart';
+import '../services/reading_log.dart';
 import '../theme.dart';
 import 'kindle_export_screen.dart';
 
@@ -138,6 +139,7 @@ class StatsScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        const _Panel(title: 'Reading speed & habits', child: _SpeedPanel()),
         _Panel(
           title: '${allTime ? 'All-time' : sel} at a glance',
           child: Column(
@@ -755,6 +757,115 @@ class _ColBars extends StatelessWidget {
         }),
       ),
     );
+  }
+}
+
+class _SpeedPanel extends StatelessWidget {
+  const _SpeedPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final st = store.readingStats;
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
+    if (store.sessions.isEmpty) {
+      return Text(
+        'Open a book you’re reading and tap “Start reading” before you pick up your paperback or Kindle, then “Stop” '
+        'when you put it down — or just “Update page” now and then. Your speed, daily reading and streak show up here.',
+        style: TextStyle(color: muted, fontSize: 13),
+      );
+    }
+    final pph = st.pagesPerHour;
+    final days = st.lastDays(14);
+    final maxP = days.fold<int>(1, (a, d) => d.pages > a ? d.pages : a);
+    const wd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    Widget tile(String big, String small) => Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: AppColors.chip, borderRadius: BorderRadius.circular(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(big, style: serif(22, color: AppColors.plum)),
+            Text(small, style: const TextStyle(fontSize: 11.5, color: AppColors.mute, height: 1.2)),
+          ]),
+        );
+    final recent = [...store.sessions]..sort((a, b) => b.at.compareTo(a.at));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 2.3,
+        children: [
+          tile(pph == null ? '—' : '${pph.round()}', pph == null ? 'pages/hour · time 10+ min to see it' : 'pages an hour · ~${st.wordsPerMinute} words/min'),
+          tile('${st.minutesPerDay.round()} min', 'read a day (last 30 days)'),
+          tile(st.pagesPerDay.toStringAsFixed(st.pagesPerDay < 10 ? 1 : 0), 'pages a day (last 30 days)'),
+          tile('${st.streak} 🔥', st.streak == 1 ? 'day streak' : 'days in a row'),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Text('Last 14 days', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      SizedBox(
+        height: 92,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (final d in days)
+            Expanded(
+              child: Tooltip(
+                message: '${d.pages} pages${d.minutes > 0 ? ' · ${d.minutes.round()} min' : ''}',
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  if (d.pages > 0) Text('${d.pages}', style: const TextStyle(fontSize: 9, color: AppColors.mute)),
+                  Container(
+                    height: 60 * d.pages / maxP + 2,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      color: d.pages > 0 ? AppColors.rose : AppColors.line,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(wd[d.day.weekday - 1], style: const TextStyle(fontSize: 10, color: AppColors.mute)),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Text('${st.totalPages} pages logged · ${ReadingStats.hours(st.totalHours)} timed',
+          style: TextStyle(color: muted, fontSize: 12)),
+      if (st.byGenre.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text('Speed by genre', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+        for (final e in st.byGenre.entries)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(children: [
+              Expanded(child: Text(e.key, style: const TextStyle(fontSize: 13))),
+              Text('${e.value.round()} pages/hour', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+      ],
+      const SizedBox(height: 8),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text('Recent sessions (${recent.length})', style: const TextStyle(fontSize: 14)),
+        children: [
+          for (final x in recent.take(20))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(store.byId(x.bookId)?.title ?? 'Removed book', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${x.at.day}/${x.at.month} · p.${x.fromPage}→${x.toPage}'
+                  '${x.timed ? ' · ${ReadingStats.hours(x.minutes! / 60)}' : ''}'),
+              trailing: IconButton(
+                tooltip: 'Delete this session',
+                icon: const Icon(Icons.delete_outline, size: 20),
+                onPressed: () => store.deleteSession(x.id),
+              ),
+            ),
+        ],
+      ),
+    ]);
   }
 }
 

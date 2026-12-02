@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/book.dart';
+import 'reading_log.dart';
 import 'tbr_planner.dart';
 import 'book_lookup.dart';
 import 'genre_finder.dart';
@@ -110,6 +112,12 @@ class LibraryStore extends ChangeNotifier {
 
   Timer? _saveTimer;
 
+  // reading sessions + the running timer (kept even if the app is closed)
+  final List<ReadingSession> sessions = [];
+  String? activeBookId;
+  DateTime? activeStart;
+  int activeFrom = 0;
+
   // monthly TBR plan: 'yyyy-mm' → book ids
   Map<String, List<String>> tbrPlan = {};
   int tbrPerMonth = 7;
@@ -127,6 +135,14 @@ class LibraryStore extends ChangeNotifier {
     grLastSync = last == null ? null : DateTime.tryParse(last);
     _pageTried.addAll(prefs.getStringList('pages_tried_v1') ?? []);
     tbrPerMonth = prefs.getInt('tbr_per_month_v1') ?? 7;
+    _loadSessions(prefs.getString('sessions_v1'));
+    activeBookId = prefs.getString('active_book_v1');
+    activeStart = DateTime.tryParse(prefs.getString('active_start_v1') ?? '');
+    activeFrom = prefs.getInt('active_from_v1') ?? 0;
+    if (activeBookId == null || activeStart == null) {
+      activeBookId = null;
+      activeStart = null;
+    }
     final tp = prefs.getString('tbr_plan_v1');
     if (tp != null) tbrPlan = _decodePlan(tp);
     loaded = true;
@@ -146,6 +162,15 @@ class LibraryStore extends ChangeNotifier {
     await prefs.setBool(_kCovers, showCovers);
     await prefs.setInt('page_size_v1', pageSize);
     await prefs.setInt('tbr_per_month_v1', tbrPerMonth);
+    await prefs.setString('sessions_v1', jsonEncode(sessions.map((x) => x.toJson()).toList()));
+    if (activeBookId == null) {
+      await prefs.remove('active_book_v1');
+      await prefs.remove('active_start_v1');
+    } else {
+      await prefs.setString('active_book_v1', activeBookId!);
+      await prefs.setString('active_start_v1', activeStart!.toIso8601String());
+      await prefs.setInt('active_from_v1', activeFrom);
+    }
     await prefs.setString('tbr_plan_v1', jsonEncode(tbrPlan));
     if (grLastSync != null) await prefs.setString(_kGrLast, grLastSync!.toIso8601String());
   }
@@ -1149,6 +1174,7 @@ class LibraryStore extends ChangeNotifier {
         'saved': DateTime.now().toIso8601String(),
         'goal': goal,
         'tbr': tbrPlan,
+        'sessions': sessions.map((x) => x.toJson()).toList(),
         'tbrPerMonth': tbrPerMonth,
         'books': _books.map((b) => b.toJson()).toList(),
       });
@@ -1173,6 +1199,7 @@ class LibraryStore extends ChangeNotifier {
     }
     if (d['goal'] is int) goal = d['goal'] as int;
     if (d['tbr'] is Map) tbrPlan = _decodePlan(jsonEncode(d['tbr']));
+    if (d['sessions'] is List) _loadSessions(jsonEncode(d['sessions']));
     if (d['tbrPerMonth'] is int) tbrPerMonth = d['tbrPerMonth'] as int;
     _scheduleSave();
     notifyListeners();
@@ -1228,6 +1255,98 @@ class LibraryStore extends ChangeNotifier {
     final b = Book(id: _newId('sg'), title: title, author: author, genre: genre, own: 'wish');
     add(b);
     return b;
+  }
+
+  // ---------- reading sessions ----------
+  void _loadSessions(String? raw) {
+    if (raw == null) return;
+    try {
+      sessions
+        ..clear()
+        ..addAll((jsonDecode(raw) as List).map((e) => ReadingSession.fromJson(e as Map)).whereType<ReadingSession>());
+    } catch (_) {}
+  }
+
+  ReadingStats get readingStats => ReadingStats(sessions, {for (final b in _books) b.id: b});
+  List<ReadingSession> sessionsFor(String bookId) => sessions.where((x) => x.bookId == bookId).toList();
+  Book? get activeBook => activeBookId == null ? null : byId(activeBookId!);
+
+  /// Starts the reading timer for [b] (stops nothing else: one book at a time).
+  void startReading(Book b) {
+    activeBookId = b.id;
+    activeStart = DateTime.now();
+    activeFrom = b.currentPage;
+    if (b.status == ReadStatus.tbr) {
+      b.status = ReadStatus.reading;
+      b.start ??= DateTime.now();
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Stops the timer at page [toPage]. Returns the saved session.
+  ReadingSession? stopReading(int toPage) {
+    final b = activeBook;
+    final st = activeStart;
+    activeBookId = null;
+    activeStart = null;
+    if (b == null || st == null) {
+      _scheduleSave();
+      notifyListeners();
+      return null;
+    }
+    final mins = DateTime.now().difference(st).inSeconds / 60;
+    final x = ReadingSession(
+      id: _newId('s'),
+      bookId: b.id,
+      at: DateTime.now(),
+      minutes: mins,
+      fromPage: activeFrom,
+      toPage: math.max(toPage, activeFrom),
+    );
+    sessions.add(x);
+    if (toPage > b.currentPage) b.currentPage = b.pages == null ? toPage : math.min(toPage, b.pages!);
+    _scheduleSave();
+    notifyListeners();
+    return x;
+  }
+
+  void cancelReading() {
+    activeBookId = null;
+    activeStart = null;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// A quick page update ("I'm on page 120"), optionally with minutes read.
+  void logPages(Book b, int toPage, {double? minutes}) {
+    final from = b.currentPage;
+    if (toPage <= from && minutes == null) {
+      b.currentPage = toPage;
+      touch(b);
+      return;
+    }
+    sessions.add(ReadingSession(
+      id: _newId('s'),
+      bookId: b.id,
+      at: DateTime.now(),
+      minutes: minutes,
+      fromPage: from,
+      toPage: math.max(toPage, from),
+    ));
+    b.currentPage = b.pages == null ? toPage : math.min(toPage, b.pages!);
+    if (b.status == ReadStatus.tbr) {
+      b.status = ReadStatus.reading;
+      b.start ??= DateTime.now();
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void deleteSession(String id) {
+    sessions.removeWhere((x) => x.id == id);
+    _scheduleSave();
+    notifyListeners();
   }
 
   // ---------- monthly TBR ----------

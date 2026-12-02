@@ -5,6 +5,7 @@ import '../models/book.dart';
 import '../services/library_store.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
+import '../widgets/reading_bar.dart';
 import '../widgets/star_rating.dart';
 import 'book_detail_screen.dart';
 import 'stats_screen.dart' show openSettings;
@@ -321,7 +322,7 @@ class _NightCard extends StatelessWidget {
       onTap: () => openBook(context, book),
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        width: 290,
+        width: 320,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: const Color(0xFFFFF6F2), borderRadius: BorderRadius.circular(16)),
         child: Row(
@@ -356,6 +357,38 @@ class _NightCard extends StatelessWidget {
                 ],
               ),
             ),
+            Builder(builder: (context) {
+              final store = context.watch<LibraryStore>();
+              final mine = store.activeBookId == book.id && store.activeStart != null;
+              return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: mine ? AppColors.gold : AppColors.rose),
+                  tooltip: mine ? 'Stop the timer' : 'Start reading timer',
+                  onPressed: () async {
+                    if (mine) {
+                      await stopReadingFlow(context);
+                    } else {
+                      if (store.activeBookId != null) {
+                        await stopReadingFlow(context);
+                        if (store.activeBookId != null) return;
+                      }
+                      store.startReading(book);
+                    }
+                  },
+                  icon: Icon(mine ? Icons.stop_rounded : Icons.play_arrow_rounded, color: Colors.white),
+                ),
+                if (mine)
+                  TimerText(store.activeStart!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.rose))
+                else
+                  InkWell(
+                    onTap: () => updatePageFlow(context, book),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Text('page', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.rose)),
+                    ),
+                  ),
+              ]);
+            }),
           ],
         ),
       ),

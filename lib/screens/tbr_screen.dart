@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/book.dart';
 import '../services/library_store.dart';
+import '../services/reading_log.dart';
 import '../services/tbr_planner.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
@@ -266,6 +267,12 @@ class _MonthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final read = books.where((b) => b.status == ReadStatus.read).length;
     final pct = books.isEmpty ? 0.0 : read / books.length;
+    final st = context.watch<LibraryStore>().readingStats;
+    double? hrs;
+    for (final b in books.where((b) => b.status != ReadStatus.read && (b.pages ?? 0) > 0)) {
+      final h = st.hoursFor(b, (b.pages! - b.currentPage).clamp(0, 100000));
+      if (h != null) hrs = (hrs ?? 0) + h;
+    }
     const onPlum = Color(0xFFFBEEF2);
     final head = current ? onPlum : AppColors.ink;
     return Card(
@@ -287,6 +294,9 @@ class _MonthCard extends StatelessWidget {
                     const Text('THIS MONTH',
                         style: TextStyle(color: AppColors.gold, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
                   Text(TbrPlanner.label(month), style: serif(22, color: head)),
+                  if (hrs != null && hrs > 0)
+                    Text('≈ ${ReadingStats.hours(hrs)} of reading left at your speed',
+                        style: TextStyle(fontSize: 12, color: current ? const Color(0xFFE2C6D3) : AppColors.mute)),
                 ]),
               ),
               Text('$read / ${books.length}', style: serif(18, color: current ? AppColors.gold : AppColors.rose)),

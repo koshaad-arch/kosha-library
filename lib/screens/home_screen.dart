@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/library_store.dart';
+import '../widgets/reading_bar.dart';
 import '../ebook/ebooks_screen.dart';
 import 'add_book_screen.dart';
 import 'shelf_screen.dart';
@@ -39,7 +40,9 @@ class HomeScreen extends StatelessWidget {
               icon: const Icon(Icons.qr_code_scanner_rounded),
               label: const Text('Scan / add'),
             ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+        const ReadingBar(),
+        NavigationBar(
         selectedIndex: store.tab,
         onDestinationSelected: store.setTab,
         destinations: [
@@ -60,6 +63,7 @@ class HomeScreen extends StatelessWidget {
               icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights), label: 'Stats'),
         ],
       ),
+      ]),
     );
   }
 }

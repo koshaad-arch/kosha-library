@@ -7,6 +7,8 @@ import '../models/book.dart';
 import '../services/file_channel.dart';
 import '../services/goodreads_sync.dart';
 import '../services/library_store.dart';
+import '../services/reading_log.dart';
+import '../widgets/reading_bar.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
 import '../widgets/star_rating.dart';
@@ -346,8 +348,21 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             ],
           ),
           Text('Tap the left half of a star for a half star.', style: TextStyle(color: muted, fontSize: 12)),
+          if (b.status == ReadStatus.tbr) ...[
+            label('Reading time'),
+            ReadingControls(book: b),
+            if (store.readingStats.hoursFor(b, b.pages ?? 0) case final h? when (b.pages ?? 0) > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('At your speed this is about ${ReadingStats.hours(h)} of reading.', style: TextStyle(color: muted, fontSize: 13)),
+              ),
+          ],
           if (b.status == ReadStatus.reading) ...[
             label('Where are you up to?'),
+            ReadingControls(book: b),
+            const SizedBox(height: 10),
+            _PaceLine(book: b),
+            const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
@@ -394,9 +409,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   onPressed: () {
                     var v = b.currentPage + n;
                     if (b.pages != null && v > b.pages!) v = b.pages!;
-                    b.currentPage = v;
+                    store.logPages(b, v);
                     _page.text = '$v';
-                    store.touch(b);
                     if (b.pages != null && v >= b.pages!) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                         content: const Text('You reached the last page!'),
@@ -631,5 +645,45 @@ class _DateBox extends StatelessWidget {
         child: Text(date == null ? 'Add date' : Book.dateLabel(date)),
       ),
     );
+  }
+}
+
+/// "42 pages/hour · about 3 h left · done around 9 Dec" plus recent sessions.
+class _PaceLine extends StatelessWidget {
+  final Book book;
+  const _PaceLine({required this.book});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final st = store.readingStats;
+    final mine = store.sessionsFor(book.id)..sort((a, b) => b.at.compareTo(a.at));
+    final speed = st.speedFor(book);
+    final left = book.pages == null ? null : (book.pages! - book.currentPage).clamp(0, 100000);
+    final hrs = left == null ? null : st.hoursFor(book, left);
+    final fin = st.finishDate(book);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final bits = [
+      if (speed != null) '${speed.round()} pages/hour',
+      if (hrs != null && left! > 0) 'about ${ReadingStats.hours(hrs)} left',
+      if (fin != null && (left ?? 0) > 0) 'done around ${fin.day} ${months[fin.month - 1]}',
+    ];
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+        bits.isEmpty ? 'Time a session or update your page to see your pace.' : bits.join(' · '),
+        style: TextStyle(color: bits.isEmpty ? muted : AppColors.ink, fontWeight: bits.isEmpty ? FontWeight.w400 : FontWeight.w700, fontSize: 13),
+      ),
+      if (mine.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            '${mine.length} session${mine.length == 1 ? '' : 's'} · '
+            '${mine.fold<int>(0, (a, x) => a + x.pages)} pages · '
+            '${ReadingStats.hours(mine.where((x) => x.timed).fold<double>(0, (a, x) => a + x.minutes!) / 60)} timed',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ),
+    ]);
   }
 }
