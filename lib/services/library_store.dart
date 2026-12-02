@@ -109,7 +109,7 @@ class LibraryStore extends ChangeNotifier {
     _scheduleSave();
     notifyListeners();
   }
-  int tab = 0; // 0 shelf · 1 read · 2 wishlist · 3 stats
+  int tab = 0; // 0 home · 1 books · 2 plan · 3 read · 4 wishlist · 5 stats
   int page = 0;
   int pageSize = 24; // 0 = all
   int scrollTick = 0; // bumps when the shelf should jump to the book list
@@ -589,9 +589,9 @@ class LibraryStore extends ChangeNotifier {
   void goTo(String key) {
     if (key == 'pages' || key == 'year') {
       statsYear = key == 'year' ? '${DateTime.now().year}' : 'all';
-      tab = 3;
+      tab = 5;
     } else if (key == 'wish') {
-      tab = 2;
+      tab = 4;
     } else {
       final same = filters.length == 1 && filters.contains(key) && key != 'readyr';
       filters.clear();
@@ -599,7 +599,7 @@ class LibraryStore extends ChangeNotifier {
       query = '';
       genreFilter = '';
       page = 0;
-      tab = 0;
+      tab = 1;
       scrollTick++;
     }
     notifyListeners();

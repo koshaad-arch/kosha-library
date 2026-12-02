@@ -18,30 +18,39 @@ void openBook(BuildContext context, Book b) => Navigator.push(
       MaterialPageRoute(builder: (_) => BookDetailScreen(bookId: b.id)),
     );
 
+/// [home]: the dashboard (goal, nightstand, plan, counts). Otherwise the
+/// Books tab: search, filters and the paged list.
 class ShelfScreen extends StatefulWidget {
-  const ShelfScreen({super.key});
+  final bool home;
+  const ShelfScreen({super.key, this.home = false});
   @override
   State<ShelfScreen> createState() => _ShelfScreenState();
 }
 
 class _ShelfScreenState extends State<ShelfScreen> {
   final _listKey = GlobalKey();
+  final _scroll = ScrollController();
   int _seenTick = 0;
 
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   void _jumpToList() {
-    final ctx = _listKey.currentContext;
-    if (ctx == null) return;
-    final pos = Scrollable.of(ctx).position;
-    Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic).then((_) {
-      // the search/filter bar stays pinned on top, so step back by its height
-      final target = (pos.pixels - 130).clamp(0.0, pos.maxScrollExtent);
-      pos.animateTo(target, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
-    });
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
+    if (widget.home) {
+      return const CustomScrollView(slivers: [
+        SliverToBoxAdapter(child: _Header()),
+        SliverToBoxAdapter(child: _HomeMore()),
+      ]);
+    }
     if (store.scrollTick != _seenTick) {
       _seenTick = store.scrollTick;
       WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToList());
@@ -56,8 +65,14 @@ class _ShelfScreenState extends State<ShelfScreen> {
 
     return Container(
       child: CustomScrollView(
+      controller: _scroll,
       slivers: [
-        const SliverToBoxAdapter(child: _Header()),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 2),
+            child: Text('Your books', style: serif(26)),
+          ),
+        ),
         SliverPersistentHeader(pinned: true, delegate: _FilterBarDelegate()),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -111,6 +126,13 @@ class _ShelfScreenState extends State<ShelfScreen> {
             }),
           ),
         ),
+        if (pages > 1)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: _Pager(page: page, pages: pages, total: allBooks.length, size: size, store: store, compact: true),
+            ),
+          ),
         if (books.isEmpty)
           const SliverToBoxAdapter(
             child: Padding(
@@ -682,6 +704,49 @@ class _Tiles extends StatelessWidget {
   }
 }
 
+/// Below the dashboard: books added lately and a way into the full list.
+class _HomeMore extends StatelessWidget {
+  const _HomeMore();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final recent = [...store.books]..sort((a, b) => b.added.compareTo(a.added));
+    final read = store.read.where((b) => b.end != null).toList()..sort((a, b) => b.end!.compareTo(a.end!));
+    Widget strip(String title, List<Book> l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 8), child: Text(title, style: serif(19))),
+          SizedBox(
+            height: 150,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              scrollDirection: Axis.horizontal,
+              itemCount: l.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (c, i) => InkWell(
+                onTap: () => openBook(context, l[i]),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: BookCover(book: l[i], width: 96, showReal: store.showCovers),
+                ),
+              ),
+            ),
+          ),
+        ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (recent.isNotEmpty) strip('Recently added', recent.take(12).toList()),
+      if (read.isNotEmpty) strip('Recently finished', read.take(12).toList()),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
+        child: OutlinedButton.icon(
+          onPressed: () => store.setTab(1),
+          icon: const Icon(Icons.auto_stories_outlined),
+          label: Text('See all ${store.books.length} books'),
+        ),
+      ),
+    ]);
+  }
+}
+
 /// Two small buttons: this month's TBR and "What next?".
 class _QuickRow extends StatelessWidget {
   const _QuickRow();
@@ -729,11 +794,28 @@ class _QuickRow extends StatelessWidget {
 class _Pager extends StatelessWidget {
   final int page, pages, total, size;
   final LibraryStore store;
-  const _Pager({required this.page, required this.pages, required this.total, required this.size, required this.store});
+  final bool compact; // a one-line pager above the list
+  const _Pager({required this.page, required this.pages, required this.total, required this.size, required this.store, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
-    if (total <= 24) return const SizedBox.shrink();
+    if (compact) {
+      return Row(children: [
+        Text('Page ${page + 1} of $pages', style: const TextStyle(color: AppColors.mute, fontSize: 13)),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Previous page',
+          onPressed: page > 0 ? () => store.setPage(page - 1) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        IconButton(
+          tooltip: 'Next page',
+          onPressed: page < pages - 1 ? () => store.setPage(page + 1) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ]);
+    }
+    if (total <= 24 && size != 0) return const SizedBox.shrink();
     final from = size == 0 ? 1 : page * size + 1;
     final to = size == 0 ? total : ((page + 1) * size).clamp(0, total);
     final nums = <int>[];

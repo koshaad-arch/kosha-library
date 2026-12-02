@@ -18,12 +18,33 @@ void openTbr(BuildContext context) =>
 
 /// Month-by-month reading plan.
 class TbrScreen extends StatelessWidget {
-  const TbrScreen({super.key});
+  final bool embedded; // inside the Plan tab: no app bar of its own
+  const TbrScreen({super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
     final months = store.tbrMonths;
+    if (embedded) {
+      final body = months.isEmpty ? const SingleChildScrollView(child: _Setup()) : _Plan(months: months);
+      return Stack(children: [
+        Positioned.fill(child: body),
+        if (months.isNotEmpty)
+          Positioned(
+            top: 0,
+            right: 4,
+            child: PopupMenuButton<String>(
+              tooltip: 'Plan options',
+              onSelected: (v) => _menu(context, store, v),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'new', child: Text('Make a new plan')),
+                PopupMenuItem(value: 'copy', child: Text('Copy plan as text')),
+                PopupMenuItem(value: 'clear', child: Text('Clear plan')),
+              ],
+            ),
+          ),
+      ]);
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Monthly TBR'),

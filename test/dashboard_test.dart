@@ -32,7 +32,7 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(ChangeNotifierProvider.value(
       value: store,
-      child: const MaterialApp(home: Scaffold(body: ShelfScreen())),
+      child: const MaterialApp(home: Scaffold(body: ShelfScreen(home: true))),
     ));
     await t.pump(const Duration(seconds: 1));
 

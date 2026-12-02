@@ -13,7 +13,8 @@ void openSuggest(BuildContext context) =>
 
 /// "What should I read next?" — picks from your unread books.
 class SuggestScreen extends StatefulWidget {
-  const SuggestScreen({super.key});
+  final bool embedded; // inside the Plan tab: no app bar of its own
+  const SuggestScreen({super.key, this.embedded = false});
   @override
   State<SuggestScreen> createState() => _SuggestScreenState();
 }
@@ -53,7 +54,7 @@ class _SuggestScreenState extends State<SuggestScreen> {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('What should I read next?')),
+      appBar: widget.embedded ? null : AppBar(title: const Text('What should I read next?')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
