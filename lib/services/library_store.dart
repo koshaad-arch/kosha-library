@@ -60,6 +60,13 @@ class LibraryStore extends ChangeNotifier {
     'digital': 'format', 'physical': 'format',
   };
   bool filterOn(String k) => filters.contains(k);
+
+  /// Shelf dashboard: 3 counts, or all of them.
+  bool tilesExpanded = false;
+  void toggleTiles() {
+    tilesExpanded = !tilesExpanded;
+    notifyListeners();
+  }
   String get filterLabel => filters.map((k) => filterNames[k] ?? k).join(' + ');
 
   static bool matchesAll(Book b, Set<String> fs) {
@@ -117,6 +124,33 @@ class LibraryStore extends ChangeNotifier {
   String? activeBookId;
   DateTime? activeStart;
   int activeFrom = 0;
+  DateTime? activePausedAt; // set while paused
+  int activePausedSecs = 0; // time spent paused so far
+
+  bool get isPaused => activePausedAt != null;
+
+  /// Reading time so far, not counting pauses.
+  Duration get activeElapsed {
+    if (activeStart == null) return Duration.zero;
+    final end = activePausedAt ?? DateTime.now();
+    final d = end.difference(activeStart!) - Duration(seconds: activePausedSecs);
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  void pauseReading() {
+    if (activeStart == null || activePausedAt != null) return;
+    activePausedAt = DateTime.now();
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void resumeReading() {
+    if (activePausedAt == null) return;
+    activePausedSecs += DateTime.now().difference(activePausedAt!).inSeconds;
+    activePausedAt = null;
+    _scheduleSave();
+    notifyListeners();
+  }
 
   // monthly TBR plan: 'yyyy-mm' → book ids
   Map<String, List<String>> tbrPlan = {};
@@ -139,6 +173,8 @@ class LibraryStore extends ChangeNotifier {
     activeBookId = prefs.getString('active_book_v1');
     activeStart = DateTime.tryParse(prefs.getString('active_start_v1') ?? '');
     activeFrom = prefs.getInt('active_from_v1') ?? 0;
+    activePausedAt = DateTime.tryParse(prefs.getString('active_paused_at_v1') ?? '');
+    activePausedSecs = prefs.getInt('active_paused_secs_v1') ?? 0;
     if (activeBookId == null || activeStart == null) {
       activeBookId = null;
       activeStart = null;
@@ -170,6 +206,12 @@ class LibraryStore extends ChangeNotifier {
       await prefs.setString('active_book_v1', activeBookId!);
       await prefs.setString('active_start_v1', activeStart!.toIso8601String());
       await prefs.setInt('active_from_v1', activeFrom);
+      await prefs.setInt('active_paused_secs_v1', activePausedSecs);
+      if (activePausedAt == null) {
+        await prefs.remove('active_paused_at_v1');
+      } else {
+        await prefs.setString('active_paused_at_v1', activePausedAt!.toIso8601String());
+      }
     }
     await prefs.setString('tbr_plan_v1', jsonEncode(tbrPlan));
     if (grLastSync != null) await prefs.setString(_kGrLast, grLastSync!.toIso8601String());
@@ -1276,6 +1318,8 @@ class LibraryStore extends ChangeNotifier {
     activeBookId = b.id;
     activeStart = DateTime.now();
     activeFrom = b.currentPage;
+    activePausedAt = null;
+    activePausedSecs = 0;
     if (b.status == ReadStatus.tbr) {
       b.status = ReadStatus.reading;
       b.start ??= DateTime.now();
@@ -1288,14 +1332,17 @@ class LibraryStore extends ChangeNotifier {
   ReadingSession? stopReading(int toPage) {
     final b = activeBook;
     final st = activeStart;
+    final elapsed = activeElapsed;
     activeBookId = null;
     activeStart = null;
+    activePausedAt = null;
+    activePausedSecs = 0;
     if (b == null || st == null) {
       _scheduleSave();
       notifyListeners();
       return null;
     }
-    final mins = DateTime.now().difference(st).inSeconds / 60;
+    final mins = elapsed.inSeconds / 60;
     final x = ReadingSession(
       id: _newId('s'),
       bookId: b.id,
@@ -1314,6 +1361,8 @@ class LibraryStore extends ChangeNotifier {
   void cancelReading() {
     activeBookId = null;
     activeStart = null;
+    activePausedAt = null;
+    activePausedSecs = 0;
     _scheduleSave();
     notifyListeners();
   }

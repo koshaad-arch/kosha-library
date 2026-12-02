@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 String tile(WidgetTester t, String label) {
   final col = find.ancestor(of: find.text(label), matching: find.byType(Column)).first;
   final texts = t.widgetList<Text>(find.descendant(of: col, matching: find.byType(Text))).map((x) => x.data ?? '').toList();
-  return texts[1];
+  return texts[0].split(' ').last; // "📚 2" → "2"
 }
 
 void main() {
@@ -21,7 +21,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final store = LibraryStore()
       ..loaded = true
-      ..showCovers = false;
+      ..showCovers = false
+      ..tilesExpanded = true;
     final a = Book(id: 'a', title: 'Alpha', author: 'X', pages: 100);
     final b = Book(id: 'b', title: 'Beta', author: 'Y', pages: 200, status: ReadStatus.read, end: DateTime.now());
     store.add(a);

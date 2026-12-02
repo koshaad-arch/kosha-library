@@ -41,7 +41,13 @@ void main() {
     store.startReading(b);
     expect(store.activeBook?.id, 'x');
     expect(b.status, ReadStatus.reading);
-    store.activeStart = DateTime.now().subtract(const Duration(minutes: 30));
+    store.activeStart = DateTime.now().subtract(const Duration(minutes: 40));
+    store.pauseReading();
+    expect(store.isPaused, true);
+    store.activePausedAt = DateTime.now().subtract(const Duration(minutes: 10)); // paused for 10 min
+    store.resumeReading();
+    expect(store.isPaused, false);
+    expect(store.activeElapsed.inSeconds / 60, closeTo(30, 0.1));
     final x = store.stopReading(25);
     expect(x!.pages, 25);
     expect(x.minutes, closeTo(30, 0.1));

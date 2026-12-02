@@ -14,11 +14,10 @@ String clock(Duration d) {
   return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
 }
 
-/// A ticking clock for the running timer.
+/// A ticking clock for the running timer (stands still while paused).
 class TimerText extends StatefulWidget {
-  final DateTime start;
   final TextStyle? style;
-  const TimerText(this.start, {super.key, this.style});
+  const TimerText({super.key, this.style});
   @override
   State<TimerText> createState() => _TimerTextState();
 }
@@ -32,7 +31,10 @@ class _TimerTextState extends State<TimerText> {
   }
 
   @override
-  Widget build(BuildContext context) => Text(clock(DateTime.now().difference(widget.start)), style: widget.style);
+  Widget build(BuildContext context) {
+    final store = context.read<LibraryStore>();
+    return Text(clock(store.activeElapsed), style: widget.style);
+  }
 }
 
 /// Bar shown above the bottom navigation while the timer runs.
@@ -60,8 +62,12 @@ class ReadingBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Color(0xFFFBEEF2), fontWeight: FontWeight.w700)),
-                TimerText(store.activeStart!,
-                    style: const TextStyle(color: AppColors.gold, fontWeight: FontWeight.w800, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
+                Row(children: [
+                  const TimerText(
+                      style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w800, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
+                  if (store.isPaused)
+                    const Text('  paused', style: TextStyle(color: Color(0xFFE2C6D3), fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
               ]),
             ),
             IconButton(
@@ -69,6 +75,13 @@ class ReadingBar extends StatelessWidget {
               onPressed: () => store.cancelReading(),
               icon: const Icon(Icons.close, color: Color(0xFFE2C6D3)),
             ),
+            IconButton.outlined(
+              tooltip: store.isPaused ? 'Resume' : 'Pause',
+              style: IconButton.styleFrom(side: const BorderSide(color: AppColors.gold)),
+              onPressed: store.isPaused ? store.resumeReading : store.pauseReading,
+              icon: Icon(store.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: AppColors.gold),
+            ),
+            const SizedBox(width: 6),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: AppColors.gold, foregroundColor: AppColors.plum),
               onPressed: () => stopReadingFlow(context),
@@ -137,11 +150,14 @@ void _finished(BuildContext context, LibraryStore store, Book b) {
 Future<void> stopReadingFlow(BuildContext context) async {
   final store = context.read<LibraryStore>();
   final b = store.activeBook;
-  final st = store.activeStart;
-  if (b == null || st == null) return;
-  final d = DateTime.now().difference(st);
+  if (b == null || store.activeStart == null) return;
+  store.pauseReading(); // the clock stops while you type the page
+  final d = store.activeElapsed;
   final p = await _askPage(context, b, title: 'Nice reading!', note: 'You read for ${clock(d)}. Which page did you get to?');
-  if (p == null || !context.mounted) return;
+  if (p == null || !context.mounted) {
+    store.resumeReading();
+    return;
+  }
   final x = store.stopReading(p);
   if (x == null) return;
   final pph = x.timed && x.pages > 0 ? (x.pages / (x.minutes! / 60)).round() : null;
@@ -172,13 +188,21 @@ class ReadingControls extends StatelessWidget {
     final mine = store.activeBookId == book.id && store.activeStart != null;
     final other = store.activeBookId != null && !mine;
     return Wrap(spacing: 8, runSpacing: 6, children: [
-      if (mine)
+      if (mine) ...[
+        FilledButton.tonalIcon(
+          onPressed: store.isPaused ? store.resumeReading : store.pauseReading,
+          icon: Icon(store.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+          label: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(store.isPaused ? 'Resume · ' : 'Pause · '),
+            const TimerText(),
+          ]),
+        ),
         FilledButton.icon(
           onPressed: () => stopReadingFlow(context),
           icon: const Icon(Icons.stop_rounded),
-          label: Row(mainAxisSize: MainAxisSize.min, children: [const Text('Stop · '), TimerText(store.activeStart!)]),
-        )
-      else
+          label: const Text('Stop'),
+        ),
+      ] else
         FilledButton.icon(
           onPressed: () async {
             if (other) {

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/book.dart';
 import '../services/library_store.dart';
+import '../services/tbr_planner.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
 import '../widgets/reading_bar.dart';
@@ -171,102 +172,56 @@ class _Header extends StatelessWidget {
 
     return Container(
       color: AppColors.plum,
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Expanded(child: Text("Kosha's Library", style: serif(34, color: onPlum))),
+            Expanded(child: Text("Kosha's Library", style: serif(28, color: onPlum))),
             IconButton(
               tooltip: 'Settings',
               icon: const Icon(Icons.settings_outlined, color: onPlum),
               onPressed: () => openSettings(context),
             ),
           ]),
-          const SizedBox(height: 14),
-          _Tiles(store: store),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 58,
-                  height: 58,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.15),
-                        color: AppColors.gold,
-                        strokeCap: StrokeCap.round,
-                      ),
-                      Center(child: Text('${(pct * 100).round()}%', style: serif(14, color: onPlum))),
-                    ],
+          const SizedBox(height: 10),
+          // reading goal, one line
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => store.goTo('readyr'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(
+                    child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                      Text('$done of ${store.goal} books in $year', style: serif(16, color: onPlum)),
+                      if (done < store.goal) _PacePill(done: done, goal: store.goal),
+                      if (done >= store.goal) const Text('🎉', style: TextStyle(fontSize: 15)),
+                    ]),
+                  ),
+                  InkWell(
+                    onTap: () => _editGoal(context, store),
+                    child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.edit_outlined, size: 18, color: soft)),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: pct,
+                    minHeight: 7,
+                    backgroundColor: Colors.white.withValues(alpha: 0.15),
+                    color: AppColors.gold,
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        children: [
-                          Text('$done of ${store.goal} books in $year', style: serif(18, color: onPlum)),
-                          if (done < store.goal) _PacePill(done: done, goal: store.goal),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        done >= store.goal ? 'Goal reached — wonderful!' : '${store.goal - done} to go · about ${_perMonth(done, store.goal)} a month to finish on time',
-                        style: const TextStyle(color: soft),
-                      ),
-                      Wrap(
-                        spacing: 4,
-                        children: [
-                          TextButton(
-                            style: TextButton.styleFrom(foregroundColor: AppColors.gold, padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
-                            onPressed: () => store.goTo('readyr'),
-                            child: Text("See $year's books"),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            style: TextButton.styleFrom(foregroundColor: AppColors.gold, padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
-                            onPressed: () => store.goTo('year'),
-                            child: Text('$year stats'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Change goal',
-                  onPressed: () => _editGoal(context, store),
-                  icon: const Icon(Icons.edit_outlined, color: soft),
-                ),
-              ],
+              ]),
             ),
           ),
-          const SizedBox(height: 12),
-          const TbrHeaderCard(),
-          const SizedBox(height: 8),
-          const SuggestHeaderCard(),
-          const SizedBox(height: 18),
-          Text('On the nightstand', style: serif(20, color: onPlum)),
-          const SizedBox(height: 10),
-          if (reading.isEmpty)
-            const Text('Nothing on the nightstand. Open a book and tap “Reading”.',
-                style: TextStyle(color: soft))
-          else
+          if (reading.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text('On the nightstand', style: serif(18, color: onPlum)),
+            const SizedBox(height: 8),
             SizedBox(
               height: 120,
               child: ListView.separated(
@@ -276,6 +231,11 @@ class _Header extends StatelessWidget {
                 itemBuilder: (c, i) => _NightCard(book: reading[i], showReal: store.showCovers),
               ),
             ),
+          ],
+          const SizedBox(height: 14),
+          const _QuickRow(),
+          const SizedBox(height: 12),
+          _Tiles(store: store),
         ],
       ),
     );
@@ -378,7 +338,16 @@ class _NightCard extends StatelessWidget {
                   icon: Icon(mine ? Icons.stop_rounded : Icons.play_arrow_rounded, color: Colors.white),
                 ),
                 if (mine)
-                  TimerText(store.activeStart!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.rose))
+                  InkWell(
+                    onTap: store.isPaused ? store.resumeReading : store.pauseReading,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(store.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 14, color: AppColors.rose),
+                        const TimerText(style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.rose)),
+                      ]),
+                    ),
+                  )
                 else
                   InkWell(
                     onTap: () => updatePageFlow(context, book),
@@ -653,61 +622,106 @@ class _Tiles extends StatelessWidget {
       ('wish', '🛒', '${wish.length}', 'on the wishlist', wTot > 0 ? '₹${n(wTot)} total' : 'books to buy', null),
       ('pages', '📄', n(store.pagesRead), 'pages read', '${n(pYr)} in $year', null),
     ];
+    final order = ['own', 'read', 'tbr', 'reading', 'ownunread', 'dnf', 'fav', 'wish', 'pages'];
+    tiles.sort((x, y) => order.indexOf(x.$1).compareTo(order.indexOf(y.$1)));
+    final shown = store.tilesExpanded ? tiles : tiles.take(3).toList();
     final cols = MediaQuery.sizeOf(context).width > 1000 ? 9 : 3;
-    return GridView.count(
-      crossAxisCount: cols,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: cols == 9 ? 0.8 : 0.74,
-      children: tiles.map((t) {
-        final on = store.filters.length == 1 && store.filterOn(t.$1);
-        return Material(
-          color: on ? const Color(0x2EF0AC2E) : Colors.white.withValues(alpha: 0.08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: on ? AppColors.gold : Colors.white.withValues(alpha: 0.08)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => store.goTo(t.$1),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(t.$2, style: const TextStyle(fontSize: 15)),
-                  FittedBox(child: Text(t.$3, style: serif(22, color: const Color(0xFFFBEEF2)))),
-                  Text(t.$4, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFF1DBE5), fontSize: 12, fontWeight: FontWeight.w700, height: 1.15)),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Text(t.$5, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFFD6B7C6), fontSize: 11, height: 1.2)),
-                    ),
-                  ),
-                  if (t.$6 != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: t.$6,
-                          minHeight: 4,
-                          backgroundColor: Colors.white.withValues(alpha: 0.14),
-                          color: AppColors.gold,
-                        ),
+    return Column(children: [
+      GridView.count(
+        crossAxisCount: cols,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 1.55,
+        children: shown.map((t) {
+          final on = store.filters.length == 1 && store.filterOn(t.$1);
+          return Tooltip(
+            message: t.$5,
+            child: Material(
+              color: on ? const Color(0x2EF0AC2E) : Colors.white.withValues(alpha: 0.08),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: on ? AppColors.gold : Colors.white.withValues(alpha: 0.06)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => store.goTo(t.$1),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text('${t.$2} ${t.$3}', style: serif(20, color: const Color(0xFFFBEEF2))),
                       ),
-                    ),
-                ],
+                      Text(t.$4, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFFE2C6D3), fontSize: 11.5, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: const Color(0xFFE2C6D3), minimumSize: const Size(0, 34)),
+          onPressed: store.toggleTiles,
+          icon: Icon(store.tilesExpanded ? Icons.expand_less : Icons.expand_more, size: 18),
+          label: Text(store.tilesExpanded ? 'Fewer' : 'More counts'),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Two small buttons: this month's TBR and "What next?".
+class _QuickRow extends StatelessWidget {
+  const _QuickRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final now = store.tbrThisMonth;
+    final m = store.tbrMonths.where((e) => e.$1 == now).firstOrNull;
+    final read = m?.$2.where((b) => b.status == ReadStatus.read).length ?? 0;
+    Widget pill(String emoji, String title, String sub, VoidCallback onTap) => Expanded(
+          child: Material(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(children: [
+                  Text(emoji, style: const TextStyle(fontSize: 20)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFFFBEEF2), fontWeight: FontWeight.w700, fontSize: 14)),
+                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE2C6D3), fontSize: 11.5)),
+                    ]),
+                  ),
+                ]),
               ),
             ),
           ),
         );
-      }).toList(),
-    );
+    return Row(children: [
+      pill('🗓️', m == null ? 'Monthly TBR' : '${TbrPlanner.months[DateTime.now().month - 1]} TBR',
+          m == null ? 'Plan your months' : '$read of ${m.$2.length} read', () => openTbr(context)),
+      const SizedBox(width: 10),
+      pill('✨', 'What next?', 'Pick by mood', () => openSuggest(context)),
+    ]);
   }
 }
 
