@@ -156,6 +156,26 @@ class LibraryStore extends ChangeNotifier {
   Map<String, List<String>> tbrPlan = {};
   int tbrPerMonth = 7;
 
+  /// Books that joined a month because you read them, not because they were planned.
+  final Set<String> tbrExtras = {};
+
+  /// Reading (or finishing) a book this month puts it in this month's plan.
+  void _autoPlan(Book b) {
+    if (tbrPlan.isEmpty) return;
+    final now = tbrThisMonth;
+    if (b.status == ReadStatus.read && b.end != null && TbrPlanner.keyOf(b.end!) != now) return;
+    final at = tbrMonthOf(b.id);
+    if (at == now) return;
+    if (at != null) {
+      tbrPlan[at]!.remove(b.id);
+      tbrPlan.removeWhere((_, v) => v.isEmpty);
+    } else {
+      tbrExtras.add(b.id);
+    }
+    tbrPlan.putIfAbsent(now, () => []).add(b.id);
+    _scheduleSave();
+  }
+
   List<Book> get books => List.unmodifiable(_books);
 
   Future<void> load() async {
@@ -179,6 +199,7 @@ class LibraryStore extends ChangeNotifier {
       activeBookId = null;
       activeStart = null;
     }
+    tbrExtras.addAll(prefs.getStringList('tbr_extras_v1') ?? []);
     final tp = prefs.getString('tbr_plan_v1');
     if (tp != null) tbrPlan = _decodePlan(tp);
     loaded = true;
@@ -214,6 +235,7 @@ class LibraryStore extends ChangeNotifier {
       }
     }
     await prefs.setString('tbr_plan_v1', jsonEncode(tbrPlan));
+    await prefs.setStringList('tbr_extras_v1', tbrExtras.toList());
     if (grLastSync != null) await prefs.setString(_kGrLast, grLastSync!.toIso8601String());
   }
 
@@ -277,6 +299,7 @@ class LibraryStore extends ChangeNotifier {
       b.end ??= now;
       if (b.pages != null) b.currentPage = b.pages!;
     }
+    if (s == ReadStatus.reading || s == ReadStatus.read) _autoPlan(b);
     touch(b);
   }
 
@@ -1218,6 +1241,7 @@ class LibraryStore extends ChangeNotifier {
         'tbr': tbrPlan,
         'sessions': sessions.map((x) => x.toJson()).toList(),
         'tbrPerMonth': tbrPerMonth,
+        'tbrExtras': tbrExtras.toList(),
         'books': _books.map((b) => b.toJson()).toList(),
       });
 
@@ -1243,6 +1267,7 @@ class LibraryStore extends ChangeNotifier {
     if (d['tbr'] is Map) tbrPlan = _decodePlan(jsonEncode(d['tbr']));
     if (d['sessions'] is List) _loadSessions(jsonEncode(d['sessions']));
     if (d['tbrPerMonth'] is int) tbrPerMonth = d['tbrPerMonth'] as int;
+    if (d['tbrExtras'] is List) tbrExtras.addAll([for (final x in d['tbrExtras'] as List) '$x']);
     _scheduleSave();
     notifyListeners();
     return 'Restored ${list.length} books from the backup.';
@@ -1324,6 +1349,7 @@ class LibraryStore extends ChangeNotifier {
       b.status = ReadStatus.reading;
       b.start ??= DateTime.now();
     }
+    _autoPlan(b);
     _scheduleSave();
     notifyListeners();
   }
@@ -1388,6 +1414,7 @@ class LibraryStore extends ChangeNotifier {
       b.status = ReadStatus.reading;
       b.start ??= DateTime.now();
     }
+    _autoPlan(b);
     _scheduleSave();
     notifyListeners();
   }
@@ -1435,6 +1462,7 @@ class LibraryStore extends ChangeNotifier {
   void makeTbrPlan(List<Book> pool, {int? perMonth}) {
     if (perMonth != null) tbrPerMonth = perMonth;
     tbrPlan = TbrPlanner.plan(pool, perMonth: tbrPerMonth);
+    tbrExtras.clear();
     _scheduleSave();
     notifyListeners();
   }

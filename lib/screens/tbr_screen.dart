@@ -407,6 +407,19 @@ class _BookRow extends StatelessWidget {
                 Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mute, fontSize: 12)),
             ]),
           ),
+          if (store.tbrExtras.contains(book.id))
+            Tooltip(
+              message: 'You read this outside the plan, so it was added',
+              child: Container(
+                margin: const EdgeInsets.only(left: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: onDark ? Colors.white.withValues(alpha: 0.15) : AppColors.chip,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('📌 added', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: ink)),
+              ),
+            ),
           if (reading) const Padding(padding: EdgeInsets.only(left: 4), child: Text('📖')),
           IconButton(
             tooltip: done ? 'Read' : 'Mark as read',

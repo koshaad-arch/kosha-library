@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kosha_library/models/book.dart';
 import 'package:kosha_library/services/library_store.dart';
 import 'package:kosha_library/services/reading_log.dart';
+import 'package:kosha_library/services/tbr_planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -72,8 +73,28 @@ void main() {
     expect(store.readingStats.pagesPerHour, closeTo(60 / 1.25, 0.01));
     store.logPages(b, 500); // past the end → capped
     expect(b.currentPage, 200);
+    // reading outside the plan adds the book to this month
+    final planned = Book(id: 'p', title: 'Planned', author: 'P', pages: 100);
+    final later = Book(id: 'l', title: 'Later', author: 'L', pages: 100);
+    final extra = Book(id: 'e', title: 'Extra', author: 'E', pages: 100);
+    final old = Book(id: 'o', title: 'Old read', author: 'O', pages: 100, end: DateTime(2024, 3, 1));
+    for (final x in [planned, later, extra, old]) {
+      store.add(x);
+    }
+    final now = store.tbrThisMonth;
+    final next = TbrPlanner.nextKey(now);
+    store.tbrPlan = {now: ['p'], next: ['l']};
+    store.startReading(extra);
+    store.cancelReading();
+    expect(store.tbrPlan[now], contains('e'));
+    expect(store.tbrExtras, contains('e'));
+    store.setStatus(later, ReadStatus.reading);
+    expect(store.tbrMonthOf('l'), now);
+    expect(store.tbrExtras.contains('l'), false);
+    store.setStatus(old, ReadStatus.read); // finished long ago: plan unchanged
+    expect(store.tbrMonthOf('o'), null);
     // ignore: avoid_print
-    print('READ store ok ${store.readingStats.pagesPerHour}');
+    print('READ store ok ${store.readingStats.pagesPerHour} plan ${store.tbrPlan}');
     await Future.delayed(const Duration(seconds: 1));
   });
 }
