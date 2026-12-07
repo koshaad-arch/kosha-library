@@ -354,7 +354,11 @@ class _MonthCard extends StatelessWidget {
                 onPressed: () async {
                   final store = context.read<LibraryStore>();
                   final id = await pickBookForTbr(context, 'Add to ${TbrPlanner.label(month)}', month: month);
-                  if (id != null) store.moveTbr(id, month);
+                  if (id != null) {
+                    final wasPlanned = store.tbrMonthOf(id) != null;
+                    store.moveTbr(id, month);
+                    if (!wasPlanned && store.byId(id)?.status != ReadStatus.tbr) store.tbrExtras.add(id);
+                  }
                 },
                 icon: const Icon(Icons.add),
                 label: const Text('Add a book'),
@@ -569,7 +573,7 @@ class _BookPickerState extends State<_BookPicker> {
     final store = context.watch<LibraryStore>();
     final ql = q.toLowerCase();
     final list = store
-        .tbrPool(includeWish: wish)
+        .tbrCandidates(widget.month, includeWish: wish)
         .where((b) => b.id != widget.exclude && store.tbrMonthOf(b.id) != widget.month)
         .where((b) => ql.isEmpty || '${b.title} ${b.author} ${b.genre}'.toLowerCase().contains(ql))
         .toList()
@@ -615,6 +619,8 @@ class _BookPickerState extends State<_BookPicker> {
                       title: Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                       subtitle: Text([
                         if (b.author.isNotEmpty) b.author,
+                        if (b.status == ReadStatus.read) '✓ read',
+                        if (b.status == ReadStatus.reading) '📖 reading',
                         at == null ? 'Not planned yet' : 'Planned for ${TbrPlanner.label(at)}',
                       ].join(' · ')),
                       onTap: () => Navigator.pop(context, b.id),

@@ -159,6 +159,34 @@ class LibraryStore extends ChangeNotifier {
   /// Books that joined a month because you read them, not because they were planned.
   final Set<String> tbrExtras = {};
 
+  /// Puts books you're reading, or finished this month, into this month's plan.
+  void syncThisMonth() {
+    if (tbrPlan.isEmpty) return;
+    final now = tbrThisMonth;
+    var changed = false;
+    for (final b in _books) {
+      final finishedNow = b.status == ReadStatus.read && b.end != null && TbrPlanner.keyOf(b.end!) == now;
+      if ((b.status == ReadStatus.reading || finishedNow) && tbrMonthOf(b.id) != now) {
+        _autoPlan(b);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Books that can be added to [month]: unread ones, plus (for this or an
+  /// earlier month) books being read and books finished in that month.
+  List<Book> tbrCandidates(String month, {bool includeWish = false}) {
+    final now = tbrThisMonth;
+    return _books.where((b) {
+      if (b.status == ReadStatus.tbr) return includeWish || !b.isWish;
+      if (month.compareTo(now) > 0) return false;
+      if (b.status == ReadStatus.reading) return month == now;
+      if (b.status == ReadStatus.read) return b.end != null && TbrPlanner.keyOf(b.end!) == month;
+      return false;
+    }).toList();
+  }
+
   /// Reading (or finishing) a book this month puts it in this month's plan.
   void _autoPlan(Book b) {
     if (tbrPlan.isEmpty) return;
@@ -202,6 +230,7 @@ class LibraryStore extends ChangeNotifier {
     tbrExtras.addAll(prefs.getStringList('tbr_extras_v1') ?? []);
     final tp = prefs.getString('tbr_plan_v1');
     if (tp != null) tbrPlan = _decodePlan(tp);
+    syncThisMonth();
     loaded = true;
     notifyListeners();
     Future.delayed(const Duration(seconds: 4), () => findMissingPages());
@@ -1463,6 +1492,7 @@ class LibraryStore extends ChangeNotifier {
     if (perMonth != null) tbrPerMonth = perMonth;
     tbrPlan = TbrPlanner.plan(pool, perMonth: tbrPerMonth);
     tbrExtras.clear();
+    syncThisMonth();
     _scheduleSave();
     notifyListeners();
   }

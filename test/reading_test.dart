@@ -93,6 +93,13 @@ void main() {
     expect(store.tbrExtras.contains('l'), false);
     store.setStatus(old, ReadStatus.read); // finished long ago: plan unchanged
     expect(store.tbrMonthOf('o'), null);
+    // books finished this month before the plan existed are picked up
+    final done = Book(id: 'd', title: 'Done already', author: 'D', pages: 100, status: ReadStatus.read, end: DateTime.now());
+    store.add(done);
+    expect(store.tbrMonthOf('d'), null);
+    store.syncThisMonth();
+    expect(store.tbrMonthOf('d'), now);
+    expect(store.tbrCandidates(now).any((x) => x.id == 'o'), false); // finished in 2024
     // ignore: avoid_print
     print('READ store ok ${store.readingStats.pagesPerHour} plan ${store.tbrPlan}');
     await Future.delayed(const Duration(seconds: 1));
