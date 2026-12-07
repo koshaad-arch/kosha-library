@@ -31,6 +31,20 @@ void main() {
     expect(st.pagesPerDay, closeTo(110 / 10, 0.01)); // first session 9 days ago → 10 days
     expect(st.lastDays(14).length, 14);
     expect(ReadingStats.hours(1.5), '1 h 30 min');
+
+    // finish predictor for "Thriller": 300 pages left
+    final p = st.predict(a)!;
+    // ignore: avoid_print
+    print('PREDICT hours ${p.hours} (${p.hoursLow}–${p.hoursHigh}) pph ${p.pagesPerHour} usual ${p.usualDate} '
+        'min ${p.usualMinutes} perWeek ${p.daysPerWeek} sessions ${p.sessionsLeft} conf ${p.confidence} '
+        'at30 ${p.dateAt(30)} at60 ${p.dateAt(60)}');
+    expect(p.pagesLeft, 300);
+    expect(p.hours, greaterThan(6.5)); // own 40 pph blended with overall 35
+    expect(p.hours, lessThan(9));
+    expect(p.hoursLow! < p.hours! && p.hours! < p.hoursHigh!, true);
+    expect(p.dateAt(60)!.isBefore(p.dateAt(30)!), true);
+    expect(p.usualDate!.isAfter(now), true);
+    expect(st.predict(Book(id: 'z', title: 'No pages', author: 'Q')), null);
   });
 
   test('timer and page updates', () async {

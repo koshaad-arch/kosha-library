@@ -154,9 +154,125 @@ class ReadingStats {
     return _day(now).add(Duration(days: (left / pagesPerDay).ceil()));
   }
 
+  // ---------- finish predictor ----------
+
+  /// Speed for [b] with a low–high range. Blends the book's own timed speed
+  /// with your genre/overall speed until the book has plenty of data.
+  (double mid, double low, double high, double basisMinutes)? speedRange(Book b) {
+    final own = _timed.where((s) => s.bookId == b.id).toList();
+    final ownMins = own.fold<double>(0, (a, s) => a + s.minutes!);
+    final ownSpeed = ownMins >= 10 ? _pph(own) : null;
+    final genre = _timed.where((s) => books[s.bookId]?.genre == b.genre && s.bookId != b.id).toList();
+    final fallback = (genre.fold<double>(0, (a, s) => a + s.minutes!) >= 20 ? _pph(genre) : null) ?? pagesPerHour;
+    double? mid;
+    if (ownSpeed != null && fallback != null) {
+      final w = (ownMins / 120).clamp(0.35, 0.9);
+      mid = ownSpeed * w + fallback * (1 - w);
+    } else {
+      mid = ownSpeed ?? fallback;
+    }
+    if (mid == null || mid <= 0) return null;
+    final basis = ownMins >= 10 ? own : _timed.toList();
+    final basisMins = basis.fold<double>(0, (a, s) => a + s.minutes!);
+    // spread of session speeds, weighted by minutes
+    var spread = 0.2;
+    if (basis.length >= 3) {
+      final speeds = [for (final s in basis) (s.pages / (s.minutes! / 60), s.minutes!)];
+      final m = speeds.fold<double>(0, (a, x) => a + x.$1 * x.$2) / basisMins;
+      final varr = speeds.fold<double>(0, (a, x) => a + (x.$1 - m) * (x.$1 - m) * x.$2) / basisMins;
+      spread = (math.sqrt(varr) / m).clamp(0.08, 0.35);
+    }
+    return (mid, mid * (1 - spread), mid * (1 + spread), ownMins >= 10 ? ownMins : basisMins);
+  }
+
+  /// Minutes you read on a day you read, and how many days a week you read
+  /// (last 4 weeks).
+  (double minutesPerReadingDay, double daysPerWeek)? get habit {
+    final recent = sessions.where((s) => now.difference(s.at).inDays < 28);
+    final days = recent.map((s) => _day(s.at)).toSet();
+    if (days.isEmpty) return null;
+    final timedDays = recent.where((s) => s.timed).map((s) => _day(s.at)).toSet();
+    final mins = recent.where((s) => s.timed).fold<double>(0, (a, s) => a + s.minutes!);
+    final span = math.min(28, now.difference(_day(recent.map((s) => s.at).reduce((a, b) => a.isBefore(b) ? a : b))).inDays + 1);
+    final perWeek = (days.length / span * 7).clamp(0.5, 7.0);
+    if (timedDays.isEmpty) return (0, perWeek);
+    return (mins / timedDays.length, perWeek);
+  }
+
+  /// Everything the predictor shows for [b], or null without enough data.
+  FinishPrediction? predict(Book b) {
+    final total = b.pages ?? 0;
+    if (total <= 0) return null;
+    final left = math.max(0, total - b.currentPage);
+    final r = speedRange(b);
+    final h = habit;
+    double? hMid, hLow, hHigh;
+    if (r != null) {
+      hMid = left / r.$1;
+      hLow = left / r.$3;
+      hHigh = left / r.$2;
+    }
+    DateTime? usual;
+    double? usualMinutes, perWeek;
+    if (h != null && hMid != null && h.$1 >= 1) {
+      usualMinutes = h.$1;
+      perWeek = h.$2;
+      final perDay = h.$1 * h.$2 / 7; // minutes per calendar day
+      usual = _day(now).add(Duration(days: math.max(0, (hMid * 60 / perDay).ceil() - 1)));
+    } else if (pagesPerDay >= 1) {
+      usual = _day(now).add(Duration(days: math.max(0, (left / pagesPerDay).ceil() - 1)));
+    }
+    if (hMid == null && usual == null) return null;
+    final basis = r?.$4 ?? 0;
+    return FinishPrediction(
+      pagesLeft: left,
+      hours: hMid,
+      hoursLow: hLow,
+      hoursHigh: hHigh,
+      pagesPerHour: r?.$1,
+      usualDate: usual,
+      usualMinutes: usualMinutes,
+      daysPerWeek: perWeek,
+      confidence: basis >= 120 ? 'high' : (basis >= 30 ? 'medium' : 'low'),
+      basisMinutes: basis,
+      today: _day(now),
+    );
+  }
+
   static String hours(double h) {
     if (h < 1) return '${(h * 60).round()} min';
     final whole = h.floor(), min = ((h - whole) * 60).round();
     return min == 0 || whole >= 10 ? '$whole h' : '$whole h $min min';
   }
+}
+
+class FinishPrediction {
+  final int pagesLeft;
+  final double? hours, hoursLow, hoursHigh, pagesPerHour, usualMinutes, daysPerWeek;
+  final DateTime? usualDate;
+  final String confidence; // low · medium · high
+  final double basisMinutes;
+  final DateTime today;
+  FinishPrediction({
+    required this.pagesLeft,
+    required this.hours,
+    required this.hoursLow,
+    required this.hoursHigh,
+    required this.pagesPerHour,
+    required this.usualDate,
+    required this.usualMinutes,
+    required this.daysPerWeek,
+    required this.confidence,
+    required this.basisMinutes,
+    required this.today,
+  });
+
+  /// Finish date if you read [minutesPerDay] every day.
+  DateTime? dateAt(double minutesPerDay) {
+    if (hours == null || minutesPerDay <= 0) return null;
+    return today.add(Duration(days: (hours! * 60 / minutesPerDay).ceil() - 1));
+  }
+
+  /// Sessions of your usual length still to go.
+  int? get sessionsLeft => hours == null || (usualMinutes ?? 0) < 1 ? null : (hours! * 60 / usualMinutes!).ceil();
 }

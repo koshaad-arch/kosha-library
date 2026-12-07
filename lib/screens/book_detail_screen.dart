@@ -8,6 +8,7 @@ import '../services/file_channel.dart';
 import '../services/goodreads_sync.dart';
 import '../services/library_store.dart';
 import '../services/reading_log.dart';
+import '../widgets/finish_predictor.dart';
 import '../widgets/reading_bar.dart';
 import 'book_reel_screen.dart';
 import '../theme.dart';
@@ -374,6 +375,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               label: const Text('Make a “Currently reading” Reel'),
             ),
             const SizedBox(height: 4),
+            FinishPredictor(book: b),
+            const SizedBox(height: 8),
             _PaceLine(book: b),
             const SizedBox(height: 10),
             ClipRRect(

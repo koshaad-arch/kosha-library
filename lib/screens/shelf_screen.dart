@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/book.dart';
 import '../services/library_store.dart';
+import '../services/reading_log.dart';
 import '../services/tbr_planner.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
@@ -316,9 +317,15 @@ class _NightCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: serif(16, color: AppColors.ink)),
+                  Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(16, color: AppColors.ink)),
                   Text(book.firstAuthor, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: AppColors.mute, fontSize: 13)),
+                  Builder(builder: (context) {
+                    final p = context.watch<LibraryStore>().readingStats.predict(book);
+                    if (p == null || p.pagesLeft == 0) return const SizedBox.shrink();
+                    final t = p.hours != null ? '~${ReadingStats.hours(p.hours!)} left' : '${p.pagesLeft} pages left';
+                    return Text(t, maxLines: 1, style: const TextStyle(color: AppColors.rose, fontSize: 11.5, fontWeight: FontWeight.w700));
+                  }),
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
