@@ -138,7 +138,7 @@ class _Pick extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(b.title, style: serif(17)),
+                Text(b.title, style: serif(17, color: AppColors.ink)),
                 if (b.author.isNotEmpty) Text(b.author, style: const TextStyle(color: AppColors.mute)),
                 const SizedBox(height: 6),
                 for (final w in s.why)

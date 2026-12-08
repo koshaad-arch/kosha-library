@@ -33,21 +33,24 @@ class _FinishPredictorState extends State<FinishPredictor> {
     final store = context.watch<LibraryStore>();
     final b = widget.book;
     final p = store.readingStats.predict(b);
-    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
+    final scheme = Theme.of(context).colorScheme;
+    final ink = scheme.onSurface;
+    final muted = ink.withValues(alpha: 0.7);
+    final accent = scheme.primary;
 
     Widget card(List<Widget> children) => Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
-            color: AppColors.card,
+            color: scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               const Text('⏳', style: TextStyle(fontSize: 18)),
               const SizedBox(width: 8),
-              Text('Finish predictor', style: serif(17)),
+              Text('Finish predictor', style: serif(17, color: ink)),
               const Spacer(),
               if (p != null && p.hours != null)
                 Container(
@@ -62,7 +65,7 @@ class _FinishPredictorState extends State<FinishPredictor> {
                   ),
                   child: Text(
                     switch (p.confidence) { 'high' => 'confident', 'medium' => 'fairly sure', _ => 'rough guess' },
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF3A2A20)),
                   ),
                 ),
             ]),
@@ -81,14 +84,14 @@ class _FinishPredictorState extends State<FinishPredictor> {
       ]);
     }
     if (p.pagesLeft == 0) {
-      return card([const Text('You’re on the last page — finish it and mark it read! 🎉', style: TextStyle(fontWeight: FontWeight.w700))]);
+      return card([Text('You’re on the last page — finish it and mark it read! 🎉', style: TextStyle(fontWeight: FontWeight.w700, color: ink))]);
     }
 
     final lines = <Widget>[];
     if (p.hours != null) {
-      lines.add(Text.rich(TextSpan(children: [
+      lines.add(Text.rich(TextSpan(style: TextStyle(color: ink, fontSize: 14), children: [
         const TextSpan(text: 'About '),
-        TextSpan(text: ReadingStats.hours(p.hours!), style: serif(24, color: AppColors.plum)),
+        TextSpan(text: ReadingStats.hours(p.hours!), style: serif(24, color: accent)),
         const TextSpan(text: ' of reading left'),
       ])));
       lines.add(Text(
@@ -97,7 +100,7 @@ class _FinishPredictorState extends State<FinishPredictor> {
         style: TextStyle(color: muted, fontSize: 12.5),
       ));
     } else {
-      lines.add(Text('${p.pagesLeft} pages left', style: serif(20, color: AppColors.plum)));
+      lines.add(Text('${p.pagesLeft} pages left', style: serif(20, color: accent)));
     }
     if (p.usualDate != null) {
       final how = p.usualMinutes != null && p.usualMinutes! >= 1
@@ -105,7 +108,7 @@ class _FinishPredictorState extends State<FinishPredictor> {
           : 'At your usual pace';
       lines.add(Padding(
         padding: const EdgeInsets.only(top: 10),
-        child: Text.rich(TextSpan(children: [
+        child: Text.rich(TextSpan(style: TextStyle(color: ink, fontSize: 14), children: [
           TextSpan(text: '$how → '),
           TextSpan(text: niceDate(p.usualDate!, p.today), style: const TextStyle(fontWeight: FontWeight.w800)),
         ])),
@@ -120,9 +123,9 @@ class _FinishPredictorState extends State<FinishPredictor> {
       final d = p.dateAt(v)!;
       lines.addAll([
         const SizedBox(height: 10),
-        Text.rich(TextSpan(children: [
+        Text.rich(TextSpan(style: TextStyle(color: ink, fontSize: 14), children: [
           TextSpan(text: 'If I read ${v.round()} min a day → '),
-          TextSpan(text: niceDate(d, p.today), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.rose)),
+          TextSpan(text: niceDate(d, p.today), style: TextStyle(fontWeight: FontWeight.w800, color: accent)),
         ])),
         Slider(
           value: v.toDouble(),

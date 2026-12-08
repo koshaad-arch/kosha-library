@@ -688,7 +688,10 @@ class _PaceLine extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
         bits.isEmpty ? 'Time a session or update your page to see your pace.' : bits.join(' · '),
-        style: TextStyle(color: bits.isEmpty ? muted : AppColors.ink, fontWeight: bits.isEmpty ? FontWeight.w400 : FontWeight.w700, fontSize: 13),
+        style: TextStyle(
+            color: bits.isEmpty ? muted : Theme.of(context).colorScheme.onSurface,
+            fontWeight: bits.isEmpty ? FontWeight.w400 : FontWeight.w700,
+            fontSize: 13),
       ),
       if (mine.isNotEmpty)
         Padding(

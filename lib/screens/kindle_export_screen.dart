@@ -189,7 +189,7 @@ class _KindleExportScreenState extends State<KindleExportScreen> {
           top: false,
           child: Container(
             width: double.infinity,
-            color: AppColors.card,
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(status, style: const TextStyle(fontSize: 13)),
