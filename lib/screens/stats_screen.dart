@@ -116,17 +116,36 @@ class StatsScreen extends StatelessWidget {
           ])),
         );
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
-      children: [
+    final lib = store.books;
+    final owned = lib.where((b) => b.isOwned).length;
+    final ku = lib.where((b) => b.isKu).length;
+    final wish = lib.where((b) => b.isWish).length;
+    final digital = lib.where((b) => b.isDigital).length;
+    final toRead = lib.where((b) => b.status == ReadStatus.tbr).length;
+    final readingNow = lib.where((b) => b.status == ReadStatus.reading).length;
+
+    Widget page(List<Widget> children) => ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 40), children: children);
+
+    return DefaultTabController(
+      length: 3,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
+          child: Column(children: [
         Row(children: [
-          Expanded(child: Text('Your reading, in numbers', style: serif(28, color: scheme.onSurface))),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => openSettings(context),
-          ),
-        ]),
+              Expanded(child: Text('Your reading, in numbers', style: serif(28, color: scheme.onSurface))),
+              IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => openSettings(context),
+              ),
+            ]),
+          ]),
+        ),
+        const TabBar(tabs: [Tab(text: '📅  Year'), Tab(text: '⏱️  Habits'), Tab(text: '📚  Shelf')]),
+        Expanded(
+          child: TabBarView(children: [
+            page([
         const SizedBox(height: 6),
         Align(
           alignment: Alignment.centerLeft,
@@ -184,7 +203,6 @@ class StatsScreen extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 12),
-        const _Panel(title: 'Reading speed & habits', child: _SpeedPanel()),
         _Panel(
           title: '${allTime ? 'All-time' : sel} at a glance',
           child: Column(
@@ -244,11 +262,38 @@ class StatsScreen extends StatelessWidget {
             return a.isEmpty ? Text('Nothing finished for $lbl yet.') : _HBars(data: multi.isNotEmpty ? multi : a);
           }),
         ),
+            ]),
+            page(const [_Panel(title: 'Reading speed & habits', child: _SpeedPanel())]),
+            page([
+              _Panel(
+                title: 'Your library right now',
+                child: GridView.count(
+                  crossAxisCount: MediaQuery.sizeOf(context).width > 600 ? 4 : 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 2.1,
+                  children: [
+                    tile('${lib.length}', 'books in the app'),
+                    tile('$owned', 'owned'),
+                    tile('$toRead', 'want to read'),
+                    tile('$readingNow', 'reading now'),
+                    tile('$ku', 'Kindle Unlimited'),
+                    tile('$wish', 'on the wishlist'),
+                    tile('${lib.length - digital}', 'physical'),
+                    tile('$digital', 'Kindle / e-book'),
+                  ],
+                ),
+              ),
         _Panel(
           title: 'Waiting on your shelf',
           child: _HBars(data: tally(store.books.where((b) => b.status == ReadStatus.tbr).map((b) => b.genre))),
         ),
-      ],
+            ]),
+          ]),
+        ),
+      ]),
     );
   }
 
