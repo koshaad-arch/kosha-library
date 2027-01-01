@@ -61,6 +61,58 @@ class LibraryStore extends ChangeNotifier {
   };
   bool filterOn(String k) => filters.contains(k);
 
+  /// The Library's four tabs: 'all', 'tbr', 'reading' or 'read'.
+  static const statusTabs = ['all', 'tbr', 'reading', 'read'];
+  String get statusTab => filters.where((f) => filterGroups[f] == 'status').firstOrNull ?? 'all';
+  void setStatusTab(String k) {
+    filters.removeWhere((f) => filterGroups[f] == 'status');
+    if (k != 'all') filters.add(k);
+    page = 0;
+    notifyListeners();
+  }
+
+  /// Books in a status tab, with the Filter-panel choices (not the search) applied.
+  int countTab(String k) {
+    final fs = {...filters.where((f) => filterGroups[f] != 'status'), if (k != 'all') k};
+    return _books.where((b) => matchesAll(b, fs) && (genreFilter.isEmpty || b.genre == genreFilter)).length;
+  }
+
+  /// One choice per group in the Filter panel ('' = any).
+  String groupValue(String group) => filters.where((f) => filterGroups[f] == group).firstOrNull ?? '';
+  void setGroup(String group, String k) {
+    filters.removeWhere((f) => filterGroups[f] == group);
+    if (k.isNotEmpty) filters.add(k);
+    page = 0;
+    notifyListeners();
+  }
+
+  /// The Filter-panel choices that are on (shown as removable chips).
+  List<String> get panelFilters => [
+        ...filters.where((f) => filterGroups[f] != 'status'),
+        if (genreFilter.isNotEmpty) 'genre:$genreFilter',
+      ];
+  void removePanelFilter(String k) {
+    if (k.startsWith('genre:')) {
+      genreFilter = '';
+    } else {
+      filters.remove(k);
+    }
+    page = 0;
+    notifyListeners();
+  }
+
+  /// Clears the Filter panel, keeping the status tab and the search.
+  void clearPanel() {
+    filters.removeWhere((f) => filterGroups[f] != 'status');
+    genreFilter = '';
+    page = 0;
+    notifyListeners();
+  }
+
+  /// Books that the Filter panel would show (for its "Show N books" button).
+  int countWithPanel(Set<String> fs, String genre) =>
+      _books.where((b) => matchesAll(b, fs) && (genre.isEmpty || b.genre == genre)).length;
+
   /// Shelf dashboard: 3 counts, or all of them.
   bool tilesExpanded = false;
   void toggleTiles() {
@@ -109,7 +161,7 @@ class LibraryStore extends ChangeNotifier {
     _scheduleSave();
     notifyListeners();
   }
-  int tab = 0; // 0 home · 1 books · 2 plan · 3 read · 4 wishlist · 5 stats
+  int tab = 0; // 0 home · 1 library · 2 plan · 3 stats
   int page = 0;
   int pageSize = 24; // 0 = all
   int scrollTick = 0; // bumps when the shelf should jump to the book list
@@ -678,7 +730,7 @@ class LibraryStore extends ChangeNotifier {
   void showYear(String y) {
     statsYear = y;
     statsMonth = 0;
-    tab = 5;
+    tab = 3;
     notifyListeners();
   }
 
@@ -686,9 +738,7 @@ class LibraryStore extends ChangeNotifier {
   void goTo(String key) {
     if (key == 'pages' || key == 'year') {
       statsYear = key == 'year' ? '${DateTime.now().year}' : 'all';
-      tab = 5;
-    } else if (key == 'wish') {
-      tab = 4;
+      tab = 3;
     } else {
       final same = filters.length == 1 && filters.contains(key) && key != 'readyr';
       filters.clear();

@@ -9,21 +9,21 @@ import 'package:kosha_library/services/library_store.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-String tile(WidgetTester t, String label) {
+/// The count under a Library tab label, e.g. "To read" → "2".
+String tabCount(WidgetTester t, String label) {
   final col = find.ancestor(of: find.text(label), matching: find.byType(Column)).first;
   final texts = t.widgetList<Text>(find.descendant(of: col, matching: find.byType(Text))).map((x) => x.data ?? '').toList();
-  return texts[0].split(' ').last; // "📚 2" → "2"
+  return texts[1];
 }
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  testWidgets('dashboard counts follow adds, removes and status changes', (t) async {
+  testWidgets('library tabs and filter panel follow every change', (t) async {
     SharedPreferences.setMockInitialValues({});
     final store = LibraryStore()
       ..loaded = true
-      ..showCovers = false
-      ..tilesExpanded = true;
+      ..showCovers = false;
     final a = Book(id: 'a', title: 'Alpha', author: 'X', pages: 100);
     final b = Book(id: 'b', title: 'Beta', author: 'Y', pages: 200, status: ReadStatus.read, end: DateTime.now());
     store.add(a);
@@ -33,48 +33,49 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(ChangeNotifierProvider.value(
       value: store,
-      child: const MaterialApp(home: Scaffold(body: ShelfScreen(home: true))),
+      child: const MaterialApp(home: Scaffold(body: ShelfScreen())),
     ));
     await t.pump(const Duration(seconds: 1));
 
-    void expectTiles(String step, Map<String, String> want) {
+    Future<void> expectTabs(String step, Map<String, String> want) async {
+      await t.pump(const Duration(seconds: 1));
       for (final e in want.entries) {
-        final got = tile(t, e.key);
+        final got = tabCount(t, e.key);
         // ignore: avoid_print
-        print('DASH $step · ${e.key} = $got (want ${e.value})');
+        print('LIB $step · ${e.key} = $got (want ${e.value})');
         expect(got, e.value, reason: '$step: ${e.key}');
       }
     }
 
-    expectTiles('start', {'books owned': '2', 'books read': '1', 'reading now': '0', 'owned, not read': '1', 'pages read': '200'});
-
+    await expectTabs('start', {'All': '2', 'To read': '1', 'Reading': '0', 'Read': '1'});
     store.setStatus(a, ReadStatus.reading);
-    await t.pump(const Duration(seconds: 1));
-    expectTiles('Alpha → reading', {'reading now': '1', 'owned, not read': '0'});
-
+    await expectTabs('Alpha → reading', {'To read': '0', 'Reading': '1'});
     store.setStatus(a, ReadStatus.dnf);
-    await t.pump(const Duration(seconds: 1));
-    expectTiles('Alpha → DNF', {'reading now': '0', 'owned, not read': '0', 'books read': '1', 'did not finish': '1', 'want to read': '0'});
-
+    await expectTabs('Alpha → DNF', {'All': '2', 'Reading': '0', 'Read': '1', 'To read': '0'});
     store.setStatus(a, ReadStatus.read);
-    await t.pump(const Duration(seconds: 1));
-    expectTiles('Alpha → read', {'books read': '2', 'pages read': '300'});
-
+    await expectTabs('Alpha → read', {'Read': '2'});
     store.setStatus(a, ReadStatus.tbr);
-    await t.pump(const Duration(seconds: 1));
-    expectTiles('Alpha → want to read', {'books read': '1', 'owned, not read': '1', 'pages read': '200', 'want to read': '1', 'did not finish': '0'});
-
-    store.add(Book(id: 'c', title: 'Gamma', author: 'Z'));
-    await t.pump(const Duration(seconds: 1));
-    expectTiles('add Gamma', {'books owned': '3', 'owned, not read': '2'});
-
     store.add(Book(id: 'w', title: 'Wish', author: 'Q', own: 'wish'));
-    await t.pump(const Duration(seconds: 1));
-    expectTiles('add wishlist book', {'books owned': '3', 'on the wishlist': '1'});
+    store.add(Book(id: 'k', title: 'Kindle one', author: 'K', format: 'Kindle'));
+    await expectTabs('add wish + kindle', {'All': '4', 'To read': '3'});
 
-    store.remove(store.byId('c')!);
+    // the status tab narrows the list; the Filter panel narrows every tab
+    store.setStatusTab('tbr');
     await t.pump(const Duration(seconds: 1));
-    expectTiles('remove Gamma', {'books owned': '2', 'owned, not read': '1'});
+    expect(store.filtered.length, 3);
+    store.setGroup('format', 'digital');
+    await expectTabs('Kindle filter', {'All': '1', 'To read': '1', 'Read': '0'});
+    expect(find.text('Kindle & e-books'), findsOneWidget); // removable chip
+    expect(store.panelFilters, ['digital']);
+    store.removePanelFilter('digital');
+    store.setGroup('own', 'wish');
+    await expectTabs('Wishlist filter', {'All': '1', 'To read': '1'});
+    expect(store.statusTab, 'tbr');
+    store.clearPanel();
+    await expectTabs('cleared', {'All': '4'});
+    expect(store.statusTab, 'tbr');
+    store.remove(store.byId('k')!);
+    await expectTabs('remove Kindle one', {'All': '3', 'To read': '2'});
     await t.pump(const Duration(seconds: 2));
   });
 

@@ -7,7 +7,25 @@ import '../services/library_store.dart';
 import '../services/picks.dart';
 import '../theme.dart';
 import '../widgets/book_cover.dart';
+import 'add_book_screen.dart';
 import 'shelf_screen.dart' show openBook;
+
+/// Opens the wishlist as its own page (from the Library).
+void openWishlist(BuildContext context) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (c) => Scaffold(
+          appBar: AppBar(),
+          body: const SafeArea(top: false, child: WishlistScreen()),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => Navigator.push(
+                c, MaterialPageRoute(builder: (_) => const AddBookScreen(startScanning: true, defaultOwn: 'wish'))),
+            icon: const Icon(Icons.add),
+            label: const Text('Add to wishlist'),
+          ),
+        ),
+      ),
+    );
 
 Future<void> openAmazon(BuildContext context, String url) async {
   final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);

@@ -11,6 +11,7 @@ import '../services/reading_log.dart';
 import '../theme.dart';
 import 'history_screen.dart';
 import 'kindle_export_screen.dart';
+import 'wishlist_screen.dart' show openWishlist;
 
 void _snack(BuildContext context, String msg) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -127,13 +128,13 @@ class StatsScreen extends StatelessWidget {
     Widget page(List<Widget> children) => ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 40), children: children);
 
     return DefaultTabController(
-      length: 3,
+      length: 2,
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
           child: Column(children: [
         Row(children: [
-              Expanded(child: Text('Your reading, in numbers', style: serif(28, color: scheme.onSurface))),
+              Expanded(child: Text('Stats', style: serif(28, color: scheme.onSurface))),
               IconButton(
                 tooltip: 'Settings',
                 icon: const Icon(Icons.settings_outlined),
@@ -142,7 +143,7 @@ class StatsScreen extends StatelessWidget {
             ]),
           ]),
         ),
-        const TabBar(tabs: [Tab(text: '📅  Year'), Tab(text: '⏱️  Habits'), Tab(text: '📚  Shelf')]),
+        const TabBar(tabs: [Tab(text: '📅  Year'), Tab(text: '⏱️  Habits')]),
         Expanded(
           child: TabBarView(children: [
             page([
@@ -264,33 +265,6 @@ class StatsScreen extends StatelessWidget {
         ),
             ]),
             page(const [_Panel(title: 'Reading speed & habits', child: _SpeedPanel())]),
-            page([
-              _Panel(
-                title: 'Your library right now',
-                child: GridView.count(
-                  crossAxisCount: MediaQuery.sizeOf(context).width > 600 ? 4 : 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 2.1,
-                  children: [
-                    tile('${lib.length}', 'books in the app'),
-                    tile('$owned', 'owned'),
-                    tile('$toRead', 'want to read'),
-                    tile('$readingNow', 'reading now'),
-                    tile('$ku', 'Kindle Unlimited'),
-                    tile('$wish', 'on the wishlist'),
-                    tile('${lib.length - digital}', 'physical'),
-                    tile('$digital', 'Kindle / e-book'),
-                  ],
-                ),
-              ),
-        _Panel(
-          title: 'Waiting on your shelf',
-          child: _HBars(data: tally(store.books.where((b) => b.status == ReadStatus.tbr).map((b) => b.genre))),
-        ),
-            ]),
           ]),
         ),
       ]),
@@ -764,7 +738,7 @@ class _ImportPanel extends StatelessWidget {
     final msg = store.importAmazon(LibraryStore.csvMaps(FileChannel.text(f.$2)));
     if (context.mounted) {
       _snack(context, msg);
-      store.setTab(4);
+      openWishlist(context);
     }
   }
 

@@ -14,6 +14,8 @@ import 'stats_screen.dart' show openSettings;
 import 'history_screen.dart';
 import 'suggest_screen.dart';
 import 'tbr_screen.dart';
+import 'wishlist_screen.dart' show openWishlist;
+import '../ebook/ebooks_screen.dart' show openEbooks;
 
 void openBook(BuildContext context, Book b) => Navigator.push(
       context,
@@ -48,9 +50,36 @@ class _ShelfScreenState extends State<ShelfScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
     if (widget.home) {
-      return const CustomScrollView(slivers: [
-        SliverToBoxAdapter(child: _Header()),
-        SliverToBoxAdapter(child: _HomeMore()),
+      final reading = store.reading;
+      return ListView(padding: const EdgeInsets.only(bottom: 110), children: [
+        const _Header(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (reading.isNotEmpty) ...[
+              const Text('NOW READING',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1, color: AppColors.mute)),
+              const SizedBox(height: 8),
+              for (final b in reading)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _NightCard(book: b, showReal: store.showCovers, width: double.infinity),
+                ),
+              const SizedBox(height: 8),
+            ],
+            const _MonthCard(),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.gold, foregroundColor: const Color(0xFF2A1A00)),
+                onPressed: () => openSuggest(context),
+                icon: const Text('✨', style: TextStyle(fontSize: 18)),
+                label: const Text('What should I read next?', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ]),
+        ),
       ]);
     }
     if (store.scrollTick != _seenTick) {
@@ -65,46 +94,63 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final cols = (width / 150).floor().clamp(2, 8).toInt();
 
-    return Container(
-      child: CustomScrollView(
+    return CustomScrollView(
       controller: _scroll,
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 2),
-            child: Text('Your books', style: serif(26)),
+            padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+            child: Row(children: [
+              Expanded(child: Text('Library', style: serif(28))),
+              TextButton.icon(
+                onPressed: () => openWishlist(context),
+                icon: const Text('🛒'),
+                label: Text('Wishlist ${store.wishlist.length}'),
+              ),
+              TextButton.icon(
+                onPressed: () => openEbooks(context),
+                icon: const Text('📱'),
+                label: const Text('E-books'),
+              ),
+            ]),
           ),
         ),
         SliverPersistentHeader(pinned: true, delegate: _FilterBarDelegate()),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
           sliver: SliverToBoxAdapter(
             child: Builder(builder: (context) {
-              final filtered = store.filters.isNotEmpty || store.query.isNotEmpty || store.genreFilter.isNotEmpty;
-              final what = [
-                if (store.filters.isNotEmpty) store.filterLabel,
-                store.genreFilter,
-                if (store.query.isNotEmpty) '“${store.query}”',
-              ].where((x) => x.isNotEmpty).join(' · ');
-              return Row(
+              final chips = store.panelFilters;
+              final anyOn = chips.isNotEmpty || store.query.isNotEmpty || store.statusTab != 'all';
+              return Wrap(
                 key: _listKey,
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '${allBooks.length} ${allBooks.length == 1 ? 'book' : 'books'}${filtered ? ' · $what' : ' on your shelf'}',
-                      style: const TextStyle(color: AppColors.mute),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text('${allBooks.length} ${allBooks.length == 1 ? 'book' : 'books'}',
+                        style: const TextStyle(color: AppColors.mute)),
                   ),
-                  if (filtered && allBooks.isNotEmpty)
+                  for (final c in chips)
+                    InputChip(
+                      label: Text(c.startsWith('genre:') ? c.substring(6) : LibraryStore.filterNames[c] ?? c),
+                      selected: true,
+                      showCheckmark: false,
+                      onDeleted: () => store.removePanelFilter(c),
+                      onPressed: () => openFilterPanel(context),
+                    ),
+                  if (anyOn && allBooks.isNotEmpty)
                     PopupMenuButton<ReadStatus>(
                       tooltip: 'Change all shown',
-                      icon: const Icon(Icons.edit_note),
+                      icon: const Icon(Icons.edit_note, size: 22),
                       onSelected: (s) async {
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (c) => AlertDialog(
                             title: Text('Mark ${allBooks.length} books as “${s.label}”?'),
-                            content: Text('This changes every book shown (${what.isEmpty ? 'all' : what}).'),
+                            content: const Text('This changes every book shown right now.'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
                               FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Change them')),
@@ -117,29 +163,16 @@ class _ShelfScreenState extends State<ShelfScreen> {
                         for (final s in ReadStatus.values) PopupMenuItem(value: s, child: Text('Mark all shown as ${s.label}')),
                       ],
                     ),
-                  if (filtered)
-                    TextButton.icon(
-                      onPressed: store.clearFilters,
-                      icon: const Icon(Icons.close, size: 16),
-                      label: const Text('Show all'),
-                    ),
                 ],
               );
             }),
           ),
         ),
-        if (pages > 1)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              child: _Pager(page: page, pages: pages, total: allBooks.length, size: size, store: store, compact: true),
-            ),
-          ),
         if (books.isEmpty)
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: Text('No books here yet. Try another filter, or tap “Scan / add”.',
+              child: Text('No books here. Try another tab or filter, or tap “Scan / add”.',
                   textAlign: TextAlign.center, style: TextStyle(color: AppColors.mute)),
             ),
           )
@@ -176,7 +209,6 @@ class _ShelfScreenState extends State<ShelfScreen> {
           ),
         ),
       ],
-    ),
     );
   }
 }
@@ -190,7 +222,6 @@ class _Header extends StatelessWidget {
     final year = DateTime.now().year;
     final done = store.readInYear(year).length;
     final pct = store.goal == 0 ? 0.0 : (done / store.goal).clamp(0, 1).toDouble();
-    final reading = store.reading;
     const onPlum = Color(0xFFFBEEF2);
     const soft = Color(0xFFE2C6D3);
 
@@ -212,7 +243,7 @@ class _Header extends StatelessWidget {
           // reading goal, one line
           InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: () => store.goTo('readyr'),
+            onTap: () => openHistory(context, year: '$year'),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -255,24 +286,6 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-          if (reading.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text('On the nightstand', style: serif(18, color: onPlum)),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 120,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: reading.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (c, i) => _NightCard(book: reading[i], showReal: store.showCovers),
-              ),
-            ),
-          ],
-          const SizedBox(height: 14),
-          const _QuickRow(),
-          const SizedBox(height: 12),
-          _Tiles(store: store),
         ],
       ),
     );
@@ -311,7 +324,8 @@ class _Header extends StatelessWidget {
 class _NightCard extends StatelessWidget {
   final Book book;
   final bool showReal;
-  const _NightCard({required this.book, required this.showReal});
+  final double width;
+  const _NightCard({required this.book, required this.showReal, this.width = 320});
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +333,7 @@ class _NightCard extends StatelessWidget {
       onTap: () => openBook(context, book),
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        width: 320,
+        width: width,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: const Color(0xFFFFF6F2), borderRadius: BorderRadius.circular(16)),
         child: Row(
@@ -484,6 +498,7 @@ class _FilterBarDelegate extends SliverPersistentHeaderDelegate {
       const _FilterBar();
 }
 
+/// Search, one Filter button, and the four status tabs.
 class _FilterBar extends StatefulWidget {
   const _FilterBar();
   @override
@@ -508,25 +523,13 @@ class _FilterBarState extends State<_FilterBar> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
-    final chips = [
-      ('all', 'All'),
-      ('reading', 'Reading'),
-      ('tbr', 'Want to read'),
-      ('read', 'Read'),
-      ('dnf', 'DNF'),
-      ('fav', '♥ Favourites'),
-      ('own', '📚 Owned'),
-      ('wish', '🛒 Wishlist'),
-      ('reviewed', '✍ Reviews'),
-      ('digital', '📱 Digital'),
-      ('ku', '📲 Kindle Unlimited'),
-      ('physical', '📚 Physical'),
-    ];
+    final scheme = Theme.of(context).colorScheme;
+    final n = store.panelFilters.length;
+    const names = {'all': 'All', 'tbr': 'To read', 'reading': 'Reading', 'read': 'Read'};
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
-      elevation: 1,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
           children: [
             Row(
@@ -536,9 +539,9 @@ class _FilterBarState extends State<_FilterBar> {
                     height: 48,
                     child: TextField(
                       controller: _q,
-                      onChanged: (v) => store.setFilter(q: v),
+                      onChanged: (v) => setState(() => store.setFilter(q: v)),
                       decoration: InputDecoration(
-                        hintText: 'Search title, author, ISBN, mood…',
+                        hintText: 'Search title or author',
                         prefixIcon: const Icon(Icons.search),
                         contentPadding: EdgeInsets.zero,
                         suffixIcon: _q.text.isEmpty
@@ -547,62 +550,195 @@ class _FilterBarState extends State<_FilterBar> {
                                 icon: const Icon(Icons.close),
                                 onPressed: () {
                                   _q.clear();
-                                  store.setFilter(q: '');
+                                  setState(() => store.setFilter(q: ''));
                                 },
                               ),
                       ),
                     ),
                   ),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'Genre',
-                  icon: Icon(Icons.category_outlined,
-                      color: store.genreFilter.isEmpty ? null : AppColors.rose),
-                  onSelected: (g) => store.setFilter(genre: g),
-                  itemBuilder: (_) => [
-                    CheckedPopupMenuItem(value: '', checked: store.genreFilter.isEmpty, child: const Text('All genres')),
-                    ...store.genresInUse.map((g) =>
-                        CheckedPopupMenuItem(value: g, checked: store.genreFilter == g, child: Text(g))),
-                  ],
-                ),
-                PopupMenuButton<SortBy>(
-                  tooltip: 'Sort',
-                  icon: const Icon(Icons.sort_rounded),
-                  onSelected: (s) => store.setFilter(sortBy: s),
-                  itemBuilder: (_) => SortBy.values
-                      .map((s) => CheckedPopupMenuItem(value: s, checked: store.sort == s, child: Text(s.label)))
-                      .toList(),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => openFilterPanel(context),
+                    icon: const Icon(Icons.tune_rounded, size: 20),
+                    label: n == 0
+                        ? const Text('Filter')
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Text('Filter'),
+                            const SizedBox(width: 6),
+                            CircleAvatar(
+                              radius: 10,
+                              backgroundColor: AppColors.gold,
+                              child: Text('$n', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF2A1A00))),
+                            ),
+                          ]),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: chips
-                    .map((c) => Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: c.$1 == 'all'
-                              ? ChoiceChip(
-                                  label: Text('${c.$2}  ${store.books.length}'),
-                                  selected: store.filters.isEmpty,
-                                  onSelected: (_) => store.toggleFilter('all'),
-                                )
-                              : FilterChip(
-                                  label: Text('${c.$2}  ${store.countWith(c.$1)}'),
-                                  selected: store.filterOn(c.$1),
-                                  onSelected: (_) => store.toggleFilter(c.$1),
-                                ),
-                        ))
-                    .toList(),
+            Container(
+              height: 52,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: scheme.onSurface.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(14),
               ),
+              child: Row(children: [
+                for (final k in LibraryStore.statusTabs)
+                  Expanded(
+                    child: Material(
+                      color: store.statusTab == k ? AppColors.gold : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => store.setStatusTab(k),
+                        child: Center(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Text(names[k]!,
+                                maxLines: 1,
+                                style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: store.statusTab == k ? const Color(0xFF2A1A00) : scheme.onSurface.withValues(alpha: 0.75))),
+                            Text('${store.countTab(k)}',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: store.statusTab == k ? const Color(0xFF5A3C00) : scheme.onSurface.withValues(alpha: 0.5))),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Everything except the status tabs and the search, in one panel.
+Future<void> openFilterPanel(BuildContext context) {
+  final store = context.read<LibraryStore>();
+  var format = store.groupValue('format');
+  var source = store.groupValue('own');
+  var genre = store.genreFilter;
+  var sort = store.sort;
+  var fav = store.filterOn('fav');
+  var reviewed = store.filterOn('reviewed');
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      Set<String> fs() => {
+            if (store.statusTab != 'all') store.statusTab,
+            if (format.isNotEmpty) format,
+            if (source.isNotEmpty) source,
+            if (fav) 'fav',
+            if (reviewed) 'reviewed',
+          };
+      final count = store.countWithPanel(fs(), genre);
+      Widget label(String t) => Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 6),
+            child: Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1, color: AppColors.mute)),
+          );
+      Widget choices(List<(String, String)> opts, String value, void Function(String) pick) => Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final o in opts)
+                ChoiceChip(label: Text(o.$2), selected: value == o.$1, onSelected: (_) => set(() => pick(o.$1))),
+            ],
+          );
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(c).bottom),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('Filter', style: serif(24))),
+              TextButton(
+                onPressed: () => set(() {
+                  format = '';
+                  source = '';
+                  genre = '';
+                  fav = false;
+                  reviewed = false;
+                  sort = SortBy.title;
+                }),
+                child: const Text('Clear all'),
+              ),
+            ]),
+            label('FORMAT'),
+            choices([('', 'Any'), ('physical', '📚 Physical'), ('digital', '📱 Kindle / e-book')], format, (v) => format = v),
+            label('WHERE IT COMES FROM'),
+            choices([('', 'Any'), ('own', 'I own it'), ('ku', 'Kindle Unlimited'), ('wish', 'Wishlist')], source, (v) => source = v),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  label('GENRE'),
+                  DropdownButtonFormField<String>(
+                    initialValue: genre,
+                    isExpanded: true,
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Any genre')),
+                      for (final g in store.genresInUse) DropdownMenuItem(value: g, child: Text(g, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => set(() => genre = v ?? ''),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  label('SORT BY'),
+                  DropdownButtonFormField<SortBy>(
+                    initialValue: sort,
+                    isExpanded: true,
+                    items: [for (final s in SortBy.values) DropdownMenuItem(value: s, child: Text(s.label, overflow: TextOverflow.ellipsis))],
+                    onChanged: (v) => set(() => sort = v ?? SortBy.title),
+                  ),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('♥ Only my favourites'),
+              value: fav,
+              onChanged: (v) => set(() => fav = v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('✍ Only books I reviewed'),
+              value: reviewed,
+              onChanged: (v) => set(() => reviewed = v),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                onPressed: () {
+                  store.setGroup('format', format);
+                  store.setGroup('own', source);
+                  if (fav != store.filterOn('fav')) store.toggleFilter('fav');
+                  if (reviewed != store.filterOn('reviewed')) store.toggleFilter('reviewed');
+                  store.setFilter(genre: genre, sortBy: sort);
+                  Navigator.pop(c);
+                },
+                child: Text('Show $count ${count == 1 ? 'book' : 'books'}'),
+              ),
+            ),
+          ]),
+        ),
+      );
+    }),
+  );
 }
 
 
@@ -632,191 +768,62 @@ class _PacePill extends StatelessWidget {
   }
 }
 
-/// The six tappable summary tiles from the web tracker.
-class _Tiles extends StatelessWidget {
-  final LibraryStore store;
-  const _Tiles({required this.store});
-
-  @override
-  Widget build(BuildContext context) {
-    final year = DateTime.now().year;
-    final all = store.books;
-    final read = store.read;
-    final yr = store.readInYear(year);
-    final owned = all.where((b) => b.isOwned).toList();
-    final ownRead = owned.where((b) => b.status == ReadStatus.read).length;
-    final pctR = owned.isEmpty ? 0 : (ownRead / owned.length * 100).round();
-    final ownUnread = owned.where((b) => b.status == ReadStatus.tbr).length;
-    final reading = store.reading;
-    final wish = store.wishlist;
-    final wTot = wish.fold<int>(0, (s, b) => s + (b.price ?? 0));
-    final rated = read.where((b) => b.rating > 0).toList();
-    final avg = rated.isEmpty ? '' : ' · avg ${(rated.fold<double>(0, (s, b) => s + b.rating) / rated.length).toStringAsFixed(1)} ★';
-    final pYr = yr.fold<int>(0, (s, b) => s + (b.pages ?? 0));
-    String n(int x) => x.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d\d)+\d$)'), (m) => '${m[1]},');
-    final tiles = [
-      ('own', '📚', '${owned.length}', 'books owned', '$pctR% of them read', pctR / 100.0),
-      ('read', '✅', '${read.length}', 'books read', '${yr.length} in $year$avg', null),
-      ('reading', '📖', '${reading.length}', 'reading now', reading.isEmpty ? 'nothing open' : reading.first.title + (reading.length > 1 ? ' +${reading.length - 1}' : ''), null),
-      ('tbr', '🔖', '${store.count('tbr')}', 'want to read', '$ownUnread of them owned', null),
-      ('ownunread', '⏳', '$ownUnread', 'owned, not read', ownUnread > 0 ? 'your to-read pile' : 'all caught up!', null),
-      ('dnf', '🚫', '${store.count('dnf')}', 'did not finish', store.count('dnf') == 0 ? 'none — nice!' : 'set aside', null),
-      ('fav', '♥', '${store.count('fav')}', 'favourites', 'books you loved', null),
-      ('wish', '🛒', '${wish.length}', 'on the wishlist', wTot > 0 ? '₹${n(wTot)} total' : 'books to buy', null),
-      ('pages', '📄', n(store.pagesRead), 'pages read', '${n(pYr)} in $year', null),
-    ];
-    final order = ['own', 'read', 'tbr', 'reading', 'ownunread', 'dnf', 'fav', 'wish', 'pages'];
-    tiles.sort((x, y) => order.indexOf(x.$1).compareTo(order.indexOf(y.$1)));
-    final shown = store.tilesExpanded ? tiles : tiles.take(3).toList();
-    final cols = MediaQuery.sizeOf(context).width > 1000 ? 9 : 3;
-    return Column(children: [
-      GridView.count(
-        crossAxisCount: cols,
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 1.55,
-        children: shown.map((t) {
-          final on = store.filters.length == 1 && store.filterOn(t.$1);
-          return Tooltip(
-            message: t.$5,
-            child: Material(
-              color: on ? const Color(0x2EF0AC2E) : Colors.white.withValues(alpha: 0.08),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: on ? AppColors.gold : Colors.white.withValues(alpha: 0.06)),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => store.goTo(t.$1),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text('${t.$2} ${t.$3}', style: serif(20, color: const Color(0xFFFBEEF2))),
-                      ),
-                      Text(t.$4, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFFE2C6D3), fontSize: 11.5, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: const Color(0xFFE2C6D3), minimumSize: const Size(0, 34)),
-          onPressed: store.toggleTiles,
-          icon: Icon(store.tilesExpanded ? Icons.expand_less : Icons.expand_more, size: 18),
-          label: Text(store.tilesExpanded ? 'Fewer' : 'More counts'),
-        ),
-      ),
-    ]);
-  }
-}
-
-/// Below the dashboard: books added lately and a way into the full list.
-class _HomeMore extends StatelessWidget {
-  const _HomeMore();
+/// This month's TBR in one card: how many read and what's up next. Opens Plan.
+class _MonthCard extends StatelessWidget {
+  const _MonthCard();
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
-    final recent = [...store.books]..sort((a, b) => b.added.compareTo(a.added));
-    final read = store.read.where((b) => b.end != null).toList()..sort((a, b) => b.end!.compareTo(a.end!));
-    Widget strip(String title, List<Book> l, {VoidCallback? more}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
-            child: Row(children: [
-              Expanded(child: Text(title, style: serif(19))),
-              if (more != null) TextButton(onPressed: more, child: const Text('See all')),
+    final scheme = Theme.of(context).colorScheme;
+    final m = store.tbrMonths.where((e) => e.$1 == store.tbrThisMonth).firstOrNull;
+    final list = m?.$2 ?? const <Book>[];
+    final read = list.where((b) => b.status == ReadStatus.read).length;
+    final next = list.where((b) => b.status != ReadStatus.read && b.status != ReadStatus.dnf).take(3).map((b) => b.title).toList();
+    final month = TbrPlanner.months[DateTime.now().month - 1];
+    return Material(
+      color: scheme.onSurface.withValues(alpha: 0.06),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => store.setTab(2),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('🗓️  $month TBR', style: serif(18))),
+              Text(list.isEmpty ? 'Plan it ›' : '$read of ${list.length} read ›',
+                  style: const TextStyle(color: AppColors.gold, fontWeight: FontWeight.w800, fontSize: 13)),
             ]),
-          ),
-          SizedBox(
-            height: 150,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              scrollDirection: Axis.horizontal,
-              itemCount: l.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (c, i) => InkWell(
-                onTap: () => openBook(context, l[i]),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: BookCover(book: l[i], width: 96, showReal: store.showCovers),
+            if (list.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: read / list.length,
+                  minHeight: 6,
+                  backgroundColor: scheme.onSurface.withValues(alpha: 0.1),
+                  color: AppColors.gold,
                 ),
               ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              list.isEmpty
+                  ? 'Pick the books you want to read this month.'
+                  : next.isEmpty
+                      ? 'All done this month 🎉'
+                      : 'Up next: ${next.join(' · ')}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.mute, fontSize: 13),
             ),
-          ),
-        ]);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (recent.isNotEmpty) strip('Recently added', recent.take(12).toList()),
-      if (read.isNotEmpty) strip('Recently finished', read.take(12).toList(), more: () => openHistory(context)),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
-        child: OutlinedButton.icon(
-          onPressed: () => store.setTab(1),
-          icon: const Icon(Icons.auto_stories_outlined),
-          label: Text('See all ${store.books.length} books'),
+          ]),
         ),
       ),
-    ]);
+    );
   }
 }
-
-/// Two small buttons: this month's TBR and "What next?".
-class _QuickRow extends StatelessWidget {
-  const _QuickRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.watch<LibraryStore>();
-    final now = store.tbrThisMonth;
-    final m = store.tbrMonths.where((e) => e.$1 == now).firstOrNull;
-    final read = m?.$2.where((b) => b.status == ReadStatus.read).length ?? 0;
-    Widget pill(String emoji, String title, String sub, VoidCallback onTap) => Expanded(
-          child: Material(
-            color: Colors.white.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(children: [
-                  Text(emoji, style: const TextStyle(fontSize: 20)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFFFBEEF2), fontWeight: FontWeight.w700, fontSize: 14)),
-                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE2C6D3), fontSize: 11.5)),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        );
-    return Row(children: [
-      pill('🗓️', m == null ? 'Monthly TBR' : '${TbrPlanner.months[DateTime.now().month - 1]} TBR',
-          m == null ? 'Plan your months' : '$read of ${m.$2.length} read', () => openTbr(context)),
-      const SizedBox(width: 10),
-      pill('✨', 'What next?', 'Pick by mood', () => openSuggest(context)),
-    ]);
-  }
-}
-
 
 class _Pager extends StatelessWidget {
   final int page, pages, total, size;

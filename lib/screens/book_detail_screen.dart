@@ -154,10 +154,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
-          IconButton(
-            tooltip: 'Instagram Reel',
+          TextButton.icon(
             onPressed: () => openBookReel(context, b),
-            icon: const Icon(Icons.movie_creation_outlined),
+            icon: const Icon(Icons.ios_share, size: 18),
+            label: const Text('Share'),
           ),
           IconButton(
             tooltip: b.fav ? 'Remove favourite' : 'Mark as favourite',
@@ -191,10 +191,15 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
-        children: [
-          Row(
+      body: DefaultTabController(
+        length: 3,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, _) => [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: 
+Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               BookCover(book: b, width: 120, showReal: store.showCovers),
@@ -221,47 +226,14 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               ),
             ],
           ),
-          if (b.format == 'Kindle' || b.kindleAsin.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: const Color(0xFF232F3E),
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(Icons.tablet_android),
-                label: const Text('Read on Kindle'),
-                onPressed: () => _readOnKindle(b),
               ),
             ),
-          Builder(builder: (context) {
-            final eb = context.watch<EbookStore>().forBook(b.id);
-            if (eb == null) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                icon: const Icon(Icons.chrome_reader_mode),
-                label: Text(eb.progress > 0 ? 'Continue reading · ${(eb.progress * 100).round()}%' : 'Read now'),
-                onPressed: () => openReader(context, eb),
-              ),
-            );
-          }),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(child: AmazonButton(url: b.amazonLink, label: 'Buy on Amazon.in ↗')),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.menu_book_outlined, size: 18),
-                  label: const Text('Goodreads'),
-                  onPressed: () => _open(GoodreadsSync.goodreadsUrl(b)),
-                ),
-              ),
-            ],
-          ),
+            const SliverPersistentHeader(pinned: true, delegate: _TabsHeader()),
+          ],
+          body: TabBarView(children: [
+            ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+              children: [
           label('Status'),
           GridView.count(
             crossAxisCount: 2,
@@ -290,71 +262,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     );
             }).toList(),
           ),
-          label('Do you own it?'),
-          SegmentedButton<String>(
-            segments: kOwnLabels.entries
-                .map((e) => ButtonSegment(value: e.key, label: Text(e.value, style: const TextStyle(fontSize: 12.5))))
-                .toList(),
-            selected: {b.own},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => store.setOwn(b, s.first),
-          ),
-          if (b.isWish) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _price,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Price (₹)', hintText: 'e.g. 399'),
-                    onChanged: (v) {
-                      b.price = int.tryParse(v);
-                      store.touch(b);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    value: kPriorities.contains(b.prio) ? b.prio : null,
-                    decoration: const InputDecoration(labelText: 'Priority'),
-                    items: kPriorities.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
-                    onChanged: (v) {
-                      b.prio = v ?? '';
-                      store.touch(b);
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF1F5A35)),
-              icon: const Icon(Icons.check),
-              label: const Text('I bought it'),
-              onPressed: () {
-                store.setOwn(b, 'own');
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Moved to your shelf — enjoy!')));
-              },
-            ),
-          ],
-          label('Your rating'),
-          Row(
-            children: [
-              StarPicker(
-                rating: b.rating,
-                onChanged: (v) {
-                  b.rating = v;
-                  store.touch(b);
-                },
-              ),
-              const SizedBox(width: 8),
-              Text(b.rating == 0 ? 'Tap to rate' : '${b.rating} / 5',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-            ],
-          ),
-          Text('Tap the left half of a star for a half star.', style: TextStyle(color: muted, fontSize: 12)),
           if (b.status == ReadStatus.tbr) ...[
             label('Reading time'),
             ReadingControls(book: b),
@@ -367,13 +274,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           if (b.status == ReadStatus.reading) ...[
             label('Where are you up to?'),
             ReadingControls(book: b),
-            const SizedBox(height: 6),
-            TextButton.icon(
-              style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: AppColors.rose),
-              onPressed: () => openBookReel(context, b),
-              icon: const Icon(Icons.movie_creation_outlined, size: 18),
-              label: const Text('Make a “Currently reading” Reel'),
-            ),
             const SizedBox(height: 4),
             FinishPredictor(book: b),
             const SizedBox(height: 8),
@@ -452,89 +352,54 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               })),
             ],
           ),
-          label('Details'),
+          if (b.format == 'Kindle' || b.kindleAsin.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: const Color(0xFF232F3E),
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.tablet_android),
+                label: const Text('Read on Kindle'),
+                onPressed: () => _readOnKindle(b),
+              ),
+            ),
+          Builder(builder: (context) {
+            final eb = context.watch<EbookStore>().forBook(b.id);
+            if (eb == null) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                icon: const Icon(Icons.chrome_reader_mode),
+                label: Text(eb.progress > 0 ? 'Continue reading · ${(eb.progress * 100).round()}%' : 'Read now'),
+                onPressed: () => openReader(context, eb),
+              ),
+            );
+          }),
+              ],
+            ),
+            ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+              children: [
+          label('Your rating'),
           Row(
             children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  value: kFormats.contains(b.format) ? b.format : null,
-                  decoration: const InputDecoration(labelText: 'Format'),
-                  items: kFormats.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    b.format = v;
-                    store.touch(b);
-                  },
-                ),
+              StarPicker(
+                rating: b.rating,
+                onChanged: (v) {
+                  b.rating = v;
+                  store.touch(b);
+                },
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  value: kGenres.contains(b.genre) ? b.genre : null,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Genre'),
-                  items: kGenres.map((g) => DropdownMenuItem(value: g, child: Text(g, overflow: TextOverflow.ellipsis))).toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    b.genre = v;
-                    store.touch(b);
-                  },
-                ),
-              ),
+              const SizedBox(width: 8),
+              Text(b.rating == 0 ? 'Tap to rate' : '${b.rating} / 5',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
             ],
           ),
-          if (b.status != ReadStatus.reading) ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _pages,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Pages'),
-              onChanged: (v) {
-                b.pages = int.tryParse(v);
-                store.touch(b);
-              },
-            ),
-          ],
-          const SizedBox(height: 10),
-          TextField(
-            controller: _amz,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-                labelText: 'Amazon link (optional)', hintText: 'Paste the exact product page'),
-            onChanged: (v) {
-              b.amz = v.trim();
-              store.touch(b);
-            },
-          ),
-          if (b.format == 'Kindle') ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _asin,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Kindle ASIN (optional)',
-                hintText: 'B0… — lets “Read on Kindle” open this exact book',
-              ),
-              onChanged: (v) {
-                b.asin = v.trim();
-                store.touch(b);
-              },
-            ),
-          ],
-          const SizedBox(height: 10),
-          TextField(
-            controller: _cover,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-                labelText: 'Cover image link (optional)', hintText: 'https://… to use your own cover'),
-            onChanged: (v) {
-              final t = v.trim();
-              if (t.isEmpty || t.startsWith('https://')) {
-                b.coverUrl = t;
-                store.touch(b);
-              }
-            },
-          ),
+          Text('Tap the left half of a star for a half star.', style: TextStyle(color: muted, fontSize: 12)),
           label('Mood'),
           Wrap(
             spacing: 6,
@@ -626,6 +491,157 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               store.touch(b);
             },
           ),
+              ],
+            ),
+            ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+              children: [
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: AmazonButton(url: b.amazonLink, label: 'Buy on Amazon.in ↗')),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.menu_book_outlined, size: 18),
+                  label: const Text('Goodreads'),
+                  onPressed: () => _open(GoodreadsSync.goodreadsUrl(b)),
+                ),
+              ),
+            ],
+          ),
+          label('Do you own it?'),
+          SegmentedButton<String>(
+            segments: kOwnLabels.entries
+                .map((e) => ButtonSegment(value: e.key, label: Text(e.value, style: const TextStyle(fontSize: 12.5))))
+                .toList(),
+            selected: {b.own},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => store.setOwn(b, s.first),
+          ),
+          if (b.isWish) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _price,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Price (₹)', hintText: 'e.g. 399'),
+                    onChanged: (v) {
+                      b.price = int.tryParse(v);
+                      store.touch(b);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: kPriorities.contains(b.prio) ? b.prio : null,
+                    decoration: const InputDecoration(labelText: 'Priority'),
+                    items: kPriorities.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+                    onChanged: (v) {
+                      b.prio = v ?? '';
+                      store.touch(b);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF1F5A35)),
+              icon: const Icon(Icons.check),
+              label: const Text('I bought it'),
+              onPressed: () {
+                store.setOwn(b, 'own');
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Moved to your shelf — enjoy!')));
+              },
+            ),
+          ],
+          label('Details'),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: kFormats.contains(b.format) ? b.format : null,
+                  decoration: const InputDecoration(labelText: 'Format'),
+                  items: kFormats.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    b.format = v;
+                    store.touch(b);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: kGenres.contains(b.genre) ? b.genre : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Genre'),
+                  items: kGenres.map((g) => DropdownMenuItem(value: g, child: Text(g, overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    b.genre = v;
+                    store.touch(b);
+                  },
+                ),
+              ),
+            ],
+          ),
+          if (b.status != ReadStatus.reading) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _pages,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Pages'),
+              onChanged: (v) {
+                b.pages = int.tryParse(v);
+                store.touch(b);
+              },
+            ),
+          ],
+          const SizedBox(height: 10),
+          TextField(
+            controller: _amz,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+                labelText: 'Amazon link (optional)', hintText: 'Paste the exact product page'),
+            onChanged: (v) {
+              b.amz = v.trim();
+              store.touch(b);
+            },
+          ),
+          if (b.format == 'Kindle') ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _asin,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Kindle ASIN (optional)',
+                hintText: 'B0… — lets “Read on Kindle” open this exact book',
+              ),
+              onChanged: (v) {
+                b.asin = v.trim();
+                store.touch(b);
+              },
+            ),
+          ],
+          const SizedBox(height: 10),
+          TextField(
+            controller: _cover,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+                labelText: 'Cover image link (optional)', hintText: 'https://… to use your own cover'),
+            onChanged: (v) {
+              final t = v.trim();
+              if (t.isEmpty || t.startsWith('https://')) {
+                b.coverUrl = t;
+                store.touch(b);
+              }
+            },
+          ),
           if (b.summary.isNotEmpty) ...[
             const SizedBox(height: 16),
             ExpansionTile(
@@ -634,10 +650,28 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               children: [Text(b.summary, style: TextStyle(color: muted, height: 1.5))],
             ),
           ],
-        ],
+              ],
+            ),
+          ]),
+        ),
       ),
     );
   }
+}
+
+class _TabsHeader extends SliverPersistentHeaderDelegate {
+  const _TabsHeader();
+  @override
+  double get minExtent => 48;
+  @override
+  double get maxExtent => 48;
+  @override
+  bool shouldRebuild(covariant SliverPersistentHeaderDelegate old) => false;
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => Material(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: const TabBar(tabs: [Tab(text: 'Reading'), Tab(text: 'My notes'), Tab(text: 'Details')]),
+      );
 }
 
 class _DateBox extends StatelessWidget {

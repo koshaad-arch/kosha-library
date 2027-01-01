@@ -12,6 +12,12 @@ import 'ebook_store.dart';
 import 'pdf_reader_screen.dart';
 import 'reader_screen.dart';
 
+/// Opens the e-books page (from the Library).
+void openEbooks(BuildContext context) => Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(), body: const SafeArea(top: false, child: EbooksScreen()))),
+    );
+
 Future<void> openReader(BuildContext context, Ebook e) async {
   await Navigator.push(
       context,
@@ -87,7 +93,7 @@ class EbooksScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       children: [
-        Text('📖 Read', style: serif(28, color: scheme.onSurface)),
+        Text('📱 E-books', style: serif(28, color: scheme.onSurface)),
         const SizedBox(height: 4),
         Text('Your e-books, with highlights, notes, dictionary and reading time — saved on this phone.',
             style: TextStyle(color: muted)),

@@ -13,6 +13,39 @@ import 'suggest_screen.dart';
 import 'reel_screen.dart';
 import 'tbr_share_screen.dart';
 
+/// One Share button for a month: a picture or a Reel.
+Future<void> shareMonth(BuildContext context, String month) => showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('Share ${TbrPlanner.label(month)}', style: serif(20)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.image_outlined),
+            title: const Text('Image'),
+            subtitle: const Text('A picture of the month for your feed or story'),
+            onTap: () {
+              Navigator.pop(c);
+              openTbrShare(context, month);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.movie_creation_outlined),
+            title: const Text('Reel'),
+            subtitle: const Text('A short video of this month's books'),
+            onTap: () {
+              Navigator.pop(c);
+              openReel(context, month);
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+
 void openTbr(BuildContext context) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => const TbrScreen()));
 
@@ -344,13 +377,8 @@ class _MonthCard extends StatelessWidget {
               ),
               Text('$read / ${books.length}', style: serif(18, color: current ? AppColors.gold : AppColors.rose)),
               IconButton(
-                tooltip: 'Instagram Reel',
-                onPressed: () => openReel(context, month),
-                icon: Icon(Icons.movie_creation_outlined, color: current ? AppColors.gold : AppColors.rose),
-              ),
-              IconButton(
-                tooltip: 'Share for Instagram',
-                onPressed: () => openTbrShare(context, month),
+                tooltip: 'Share · image or Reel',
+                onPressed: () => shareMonth(context, month),
                 icon: Icon(Icons.ios_share, color: current ? AppColors.gold : AppColors.rose),
               ),
             ]),
