@@ -15,6 +15,9 @@ adb install -r app.apk
 adb push tool/sample_library.csv /sdcard/Download/my-library.csv
 adb shell monkey -p com.koshagandhi.kosha_library -c android.intent.category.LAUNCHER 1
 sleep 25
+# the emulator's own launcher sometimes says "isn't responding": close that first
+nodialog() { for k in 1 2 3; do dump; xy=$(python3 tool/tap_text.py /tmp/ui.xml "Wait") || return 0; adb shell input tap $xy; sleep 3; done; }
+nodialog
 tap "Upload a CSV or Excel list" ; sleep 6
 tap "my-library" || { tap "Downloads"; sleep 3; tap "my-library"; }
 sleep 12
@@ -23,6 +26,7 @@ tiles "after import"
 back() { tap "Back" || adb shell input keyevent 4; sleep 3; }
 tapn() { for k in 1 2 3 4 5; do dump; xy=$(python3 tool/tap_text.py /tmp/ui.xml "$1" "$2") && { adb shell input tap $xy; return 0; }; sleep 3; done; echo "NOT FOUND: $1 #$2"; return 1; }
 # Library: four tabs + one Filter panel
+nodialog
 tap "Library" ; sleep 3
 adb exec-out screencap -p > shot2-list.png
 tap "To read" ; sleep 2
