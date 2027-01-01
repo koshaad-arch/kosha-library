@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kosha_library/models/book.dart';
+import 'package:kosha_library/ebook/ebook_store.dart';
+import 'package:kosha_library/screens/book_detail_screen.dart';
 import 'package:kosha_library/screens/history_screen.dart';
 import 'package:kosha_library/screens/shelf_screen.dart';
 import 'package:kosha_library/services/library_store.dart';
@@ -109,6 +111,38 @@ void main() {
     expect(find.text('Unread'), findsNothing);
     // ignore: avoid_print
     print('HISTORY ok');
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('book page has Reading, My notes and Details tabs', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = LibraryStore()
+      ..loaded = true
+      ..showCovers = false;
+    store.add(Book(id: 'r', title: 'Crave Me', author: 'Jenn Plummer', pages: 380, status: ReadStatus.reading, review: 'Loved it'));
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: store),
+        ChangeNotifierProvider(create: (_) => EbookStore()),
+      ],
+      child: const MaterialApp(home: BookDetailScreen(bookId: 'r')),
+    ));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Status'), findsOneWidget); // Reading tab
+    expect(find.text('Dates'), findsOneWidget);
+    await t.tap(find.text('My notes'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+    expect(find.text('Your rating'), findsOneWidget);
+    expect(find.text('My review'), findsOneWidget);
+    await t.tap(find.text('Details'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+    expect(find.text('Do you own it?'), findsOneWidget);
+    // ignore: avoid_print
+    print('BOOKPAGE tabs ok');
     await t.pump(const Duration(seconds: 2));
   });
 }
