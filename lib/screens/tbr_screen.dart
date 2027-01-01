@@ -35,7 +35,7 @@ Future<void> shareMonth(BuildContext context, String month) => showModalBottomSh
           ListTile(
             leading: const Icon(Icons.movie_creation_outlined),
             title: const Text('Reel'),
-            subtitle: const Text('A short video of this month's books'),
+            subtitle: const Text('A short video of this month’s books'),
             onTap: () {
               Navigator.pop(c);
               openReel(context, month);
