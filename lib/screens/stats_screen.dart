@@ -9,6 +9,7 @@ import '../services/file_channel.dart';
 import '../services/library_store.dart';
 import '../services/reading_log.dart';
 import '../theme.dart';
+import 'history_screen.dart';
 import 'kindle_export_screen.dart';
 
 void _snack(BuildContext context, String msg) {
@@ -126,6 +127,15 @@ class StatsScreen extends StatelessWidget {
             onPressed: () => openSettings(context),
           ),
         ]),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            onPressed: () => openHistory(context, year: allTime ? null : sel),
+            icon: const Icon(Icons.collections_bookmark_outlined),
+            label: const Text('Books I’ve read, year by year'),
+          ),
+        ),
         const SizedBox(height: 10),
         SizedBox(
           height: 40,

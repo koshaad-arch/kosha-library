@@ -11,6 +11,7 @@ import '../widgets/reading_bar.dart';
 import '../widgets/star_rating.dart';
 import 'book_detail_screen.dart';
 import 'stats_screen.dart' show openSettings;
+import 'history_screen.dart';
 import 'suggest_screen.dart';
 import 'tbr_screen.dart';
 
@@ -246,7 +247,7 @@ class _Header extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => store.showYear('${year - 1}'),
+                onTap: () => openHistory(context, year: '${year - 1}'),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text('${year - 1}: ${store.readInYear(year - 1).length} books read  ›',
@@ -733,8 +734,14 @@ class _HomeMore extends StatelessWidget {
     final store = context.watch<LibraryStore>();
     final recent = [...store.books]..sort((a, b) => b.added.compareTo(a.added));
     final read = store.read.where((b) => b.end != null).toList()..sort((a, b) => b.end!.compareTo(a.end!));
-    Widget strip(String title, List<Book> l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 8), child: Text(title, style: serif(19))),
+    Widget strip(String title, List<Book> l, {VoidCallback? more}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
+            child: Row(children: [
+              Expanded(child: Text(title, style: serif(19))),
+              if (more != null) TextButton(onPressed: more, child: const Text('See all')),
+            ]),
+          ),
           SizedBox(
             height: 150,
             child: ListView.separated(
@@ -754,7 +761,7 @@ class _HomeMore extends StatelessWidget {
         ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (recent.isNotEmpty) strip('Recently added', recent.take(12).toList()),
-      if (read.isNotEmpty) strip('Recently finished', read.take(12).toList()),
+      if (read.isNotEmpty) strip('Recently finished', read.take(12).toList(), more: () => openHistory(context)),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
         child: OutlinedButton.icon(

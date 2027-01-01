@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kosha_library/models/book.dart';
+import 'package:kosha_library/screens/history_screen.dart';
 import 'package:kosha_library/screens/shelf_screen.dart';
 import 'package:kosha_library/services/library_store.dart';
 import 'package:provider/provider.dart';
@@ -74,6 +75,35 @@ void main() {
     store.remove(store.byId('c')!);
     await t.pump(const Duration(seconds: 1));
     expectTiles('remove Gamma', {'books owned': '2', 'owned, not read': '1'});
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('reading history has a tab per year', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = LibraryStore()
+      ..loaded = true
+      ..showCovers = false;
+    store.add(Book(id: '1', title: 'Old one', author: 'A', status: ReadStatus.read, end: DateTime(2025, 5, 2), pages: 200));
+    store.add(Book(id: '2', title: 'December read', author: 'B', status: ReadStatus.read, end: DateTime(2026, 12, 30), pages: 300, rating: 4));
+    store.add(Book(id: '3', title: 'November read', author: 'C', status: ReadStatus.read, end: DateTime(2026, 11, 3)));
+    store.add(Book(id: '4', title: 'No date read', author: 'D', status: ReadStatus.read));
+    store.add(Book(id: '5', title: 'Unread', author: 'E'));
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: store,
+      child: const MaterialApp(home: HistoryScreen(year: '2026')),
+    ));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('2026 · 2'), findsOneWidget);
+    expect(find.text('2025 · 1'), findsOneWidget);
+    expect(find.text('No date · 1'), findsOneWidget);
+    expect(find.text('December'), findsOneWidget);
+    expect(find.text('November'), findsOneWidget);
+    expect(find.text('Unread'), findsNothing);
+    // ignore: avoid_print
+    print('HISTORY ok');
     await t.pump(const Duration(seconds: 2));
   });
 }
