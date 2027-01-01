@@ -100,6 +100,13 @@ void main() {
     store.tbrPlan[prevKey] = ['lm'];
     store.setStatus(lastMonth, ReadStatus.reading);
     expect(store.tbrMonthOf('lm'), prevKey);
+    expect(store.tbrUnfinishedPastBooks.any((x) => x.$2.id == 'lm'), true);
+    final prevEnd = DateTime(DateTime.now().year, DateTime.now().month, 0);
+    store.finishOn(lastMonth, prevEnd);
+    expect(lastMonth.status, ReadStatus.read);
+    expect(lastMonth.end!.day, prevEnd.day);
+    expect(store.tbrMonthOf('lm'), prevKey); // stays in last month's plan
+    expect(store.tbrUnfinishedPastBooks.any((x) => x.$2.id == 'lm'), false);
 
     // books finished this month before the plan existed are picked up
     final done = Book(id: 'd', title: 'Done already', author: 'D', pages: 100, status: ReadStatus.read, end: DateTime.now());

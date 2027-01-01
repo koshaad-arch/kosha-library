@@ -172,7 +172,7 @@ class LibraryStore extends ChangeNotifier {
     for (final id in [...list]) {
       final b = byId(id);
       if (b == null || tbrExtras.contains(id)) continue;
-      final startedBefore = b.start != null && b.start!.isBefore(monthStart);
+      final startedBefore = b.start == null || b.start!.isBefore(monthStart);
       if (b.status == ReadStatus.reading && startedBefore) {
         list.remove(id);
         tbrPlan.putIfAbsent(prev, () => []).add(id);
@@ -1610,6 +1610,27 @@ class LibraryStore extends ChangeNotifier {
       }
     }
     return n;
+  }
+
+  /// Marks [b] read with the date you really finished it.
+  void finishOn(Book b, DateTime when) {
+    b.end = DateTime(when.year, when.month, when.day, 12);
+    b.start ??= b.end;
+    setStatus(b, ReadStatus.read);
+  }
+
+  /// Books from earlier months' plans that aren't marked read yet.
+  List<(String, Book)> get tbrUnfinishedPastBooks {
+    final now = tbrThisMonth;
+    final out = <(String, Book)>[];
+    for (final e in tbrPlan.entries.where((e) => e.key.compareTo(now) < 0)) {
+      for (final id in e.value) {
+        final b = byId(id);
+        if (b != null && (b.status == ReadStatus.tbr || b.status == ReadStatus.reading)) out.add((e.key, b));
+      }
+    }
+    out.sort((a, b) => a.$1.compareTo(b.$1));
+    return out;
   }
 
   void clearTbrPlan() {

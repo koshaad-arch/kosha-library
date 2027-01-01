@@ -261,14 +261,20 @@ class _Plan extends StatelessWidget {
                 leading: const Text('⏳', style: TextStyle(fontSize: 22)),
                 title: Text('$carry book${carry == 1 ? '' : 's'} from earlier months not read yet',
                     style: const TextStyle(color: Color(0xFF3A2A20))),
-                trailing: TextButton(
-                  onPressed: () {
-                    final n = store.rollOverTbr();
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text('Moved $n to ${TbrPlanner.label(now)}.')));
-                  },
-                  child: const Text('Move to this month'),
-                ),
+                subtitle: Wrap(spacing: 4, children: [
+                  TextButton(
+                    onPressed: () => finishedSomeFlow(context),
+                    child: const Text('I finished some'),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      final n = store.rollOverTbr();
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text('Moved $n to ${TbrPlanner.label(now)}.')));
+                    },
+                    child: const Text('Move the rest to this month'),
+                  ),
+                ]),
               ),
             ),
           for (final m in ms) _MonthCard(month: m.$1, books: m.$2, current: m.$1 == now),
@@ -443,7 +449,19 @@ class _BookRow extends StatelessWidget {
           if (reading) const Padding(padding: EdgeInsets.only(left: 4), child: Text('📖')),
           IconButton(
             tooltip: done ? 'Read' : 'Mark as read',
-            onPressed: () => store.setStatus(book, done ? ReadStatus.tbr : ReadStatus.read),
+            onPressed: () async {
+              if (done) {
+                store.setStatus(book, ReadStatus.tbr);
+                book.end = null;
+                return;
+              }
+              if (month.compareTo(store.tbrThisMonth) < 0) {
+                final when = await askFinishDate(context, month);
+                if (when != null) store.finishOn(book, when);
+              } else {
+                store.setStatus(book, ReadStatus.read);
+              }
+            },
             icon: Icon(done ? Icons.check_circle : Icons.radio_button_unchecked,
                 color: done ? AppColors.gold : mute),
           ),
@@ -646,5 +664,112 @@ class _BookPickerState extends State<_BookPicker> {
         ),
       ]),
     );
+  }
+}
+
+DateTime _endOf(String month) {
+  final d = TbrPlanner.dateOf(month);
+  return DateTime(d.year, d.month + 1, 0);
+}
+
+/// "When did you finish it?" for a book from an earlier month.
+Future<DateTime?> askFinishDate(BuildContext context, String month) async {
+  final end = _endOf(month);
+  final name = TbrPlanner.months[end.month - 1];
+  final pick = await showDialog<String>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: const Text('When did you finish it?'),
+      children: [
+        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'month'), child: Text('In $name (${end.day} $name ${end.year})')),
+        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'today'), child: const Text('Today')),
+        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'pick'), child: const Text('Pick a date…')),
+      ],
+    ),
+  );
+  if (pick == null || !context.mounted) return null;
+  if (pick == 'month') return end;
+  if (pick == 'today') return DateTime.now();
+  return showDatePicker(
+    context: context,
+    initialDate: end.isAfter(DateTime.now()) ? DateTime.now() : end,
+    firstDate: DateTime(2000),
+    lastDate: DateTime.now(),
+    helpText: 'Finished on',
+  );
+}
+
+/// Tick off books from earlier months that you finished but didn't mark.
+Future<void> finishedSomeFlow(BuildContext context) async {
+  final store = context.read<LibraryStore>();
+  final items = store.tbrUnfinishedPastBooks;
+  if (items.isEmpty) return;
+  final chosen = <String>{};
+  DateTime? custom;
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(c).height * 0.75,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Which ones did you finish?', style: serif(20)),
+                const SizedBox(height: 4),
+                Text(
+                  custom == null
+                      ? 'They’ll be marked read on the last day of the month they were planned for.'
+                      : 'They’ll be marked read on ${custom!.day}/${custom!.month}/${custom!.year}.',
+                  style: TextStyle(color: Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 13),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: c,
+                      initialDate: DateTime.now(),
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime.now(),
+                      helpText: 'Finished on',
+                    );
+                    if (d != null) set(() => custom = d);
+                  },
+                  icon: const Icon(Icons.event, size: 18),
+                  label: const Text('Use one date for all…'),
+                ),
+              ]),
+            ),
+            Expanded(
+              child: ListView(children: [
+                for (final (m, b) in items)
+                  CheckboxListTile(
+                    value: chosen.contains(b.id),
+                    onChanged: (v) => set(() => v == true ? chosen.add(b.id) : chosen.remove(b.id)),
+                    title: Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${TbrPlanner.label(m)}${b.status == ReadStatus.reading ? ' · was reading' : ''}'),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: FilledButton(
+                onPressed: chosen.isEmpty ? null : () => Navigator.pop(c, true),
+                child: Text(chosen.isEmpty ? 'Tick the books you finished' : 'Mark ${chosen.length} as read'),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+  if (ok != true) return;
+  for (final (m, b) in items.where((x) => chosen.contains(x.$2.id))) {
+    store.finishOn(b, custom ?? _endOf(m));
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Marked ${chosen.length} as read. Nice!')));
   }
 }
