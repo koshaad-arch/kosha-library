@@ -10,8 +10,10 @@ for m in re.finditer(r'<node [^>]*>', xml):
     lines = [l.strip().lower() for l in t.split('\n') if l.strip()]
     b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
     if b: nodes.append((lines, tuple(map(int, b.groups()))))
+nth = int(sys.argv[3]) if len(sys.argv) > 3 else 0  # 0 = first match, 1 = second…
 for test in (lambda l: l == want, lambda l: l.startswith(want)):
-    for lines, (x1, y1, x2, y2) in nodes:
-        if any(test(l) for l in lines):
-            print((x1 + x2) // 2, (y1 + y2) // 2); sys.exit(0)
+    hits = [bx for lines, bx in nodes if any(test(l) for l in lines)]
+    if len(hits) > nth:
+        x1, y1, x2, y2 = hits[nth]
+        print((x1 + x2) // 2, (y1 + y2) // 2); sys.exit(0)
 sys.exit(1)

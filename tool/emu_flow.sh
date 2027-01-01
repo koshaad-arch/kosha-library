@@ -21,33 +21,39 @@ sleep 12
 adb exec-out screencap -p > shot1-imported.png
 tiles "after import"
 back() { tap "Back" || adb shell input keyevent 4; sleep 3; }
-totop() { for k in 1 2 3 4; do adb shell input swipe 540 900 540 1800 300; sleep 1; done; }
-# open an unread book from the "owned, not read" tile and change its status
-tap "owned, not read" ; sleep 3
+tapn() { for k in 1 2 3 4 5; do dump; xy=$(python3 tool/tap_text.py /tmp/ui.xml "$1" "$2") && { adb shell input tap $xy; return 0; }; sleep 3; done; echo "NOT FOUND: $1 #$2"; return 1; }
+# Library: four tabs + one Filter panel
+tap "Library" ; sleep 3
 adb exec-out screencap -p > shot2-list.png
+tap "To read" ; sleep 2
+tap "Filter" ; sleep 3
+adb exec-out screencap -p > shot2b-filter.png
+tap "I own it" ; sleep 1
+tap "Show" ; sleep 3
+adb exec-out screencap -p > shot2c-filtered.png
+# book page: Reading / My notes / Details
 tap "A Brief History in Time" ; sleep 4
 adb exec-out screencap -p > shot3-detail.png
-tap "Reading" ; sleep 2
+tapn "Reading" 1 ; sleep 2
 adb exec-out screencap -p > shot3b-reading-set.png
-back ; totop
-tiles "after Reading"
+tap "My notes" ; sleep 2
+adb exec-out screencap -p > shot3c-notes.png
+tap "Details" ; sleep 2
+adb exec-out screencap -p > shot3d-details.png
+back
+tap "Home" ; sleep 3
 adb exec-out screencap -p > shot4-after-reading.png
-tap "reading now" ; sleep 3
-tap "A Brief History in Time" ; sleep 4
-tap "Did not finish" ; sleep 2
-back ; totop
-tiles "after DNF"
-adb exec-out screencap -p > shot5-after-dnf.png
-# Monthly TBR
-tap "Plan a monthly TBR" ; sleep 3
+# Plan: monthly TBR and one Share button
+tap "Plan" ; sleep 3
 adb exec-out screencap -p > shot6-tbr-setup.png
 tap "Plan my" ; sleep 4
 adb exec-out screencap -p > shot7-tbr-plan.png
-tap "Share for Instagram" ; sleep 6
+tap "Share · image or Reel" ; sleep 3
 adb exec-out screencap -p > shot8-share.png
-back ; back
-tiles "back on shelf"
-tap "What should I read next?" ; sleep 4
-adb exec-out screencap -p > shot9-suggest.png
-tap "☕ Cozy" ; sleep 2
-adb exec-out screencap -p > shot10-cozy.png
+tap "Image" ; sleep 6
+adb exec-out screencap -p > shot8b-image.png
+back
+tap "Stats" ; sleep 3
+adb exec-out screencap -p > shot9-stats.png
+tap "Habits" ; sleep 2
+adb exec-out screencap -p > shot10-habits.png
