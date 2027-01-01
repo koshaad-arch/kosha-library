@@ -39,7 +39,10 @@ adb exec-out screencap -p > shot2b-filter.png
 tap "I own it" ; sleep 1
 tap "Show" ; sleep 3
 adb exec-out screencap -p > shot2c-filtered.png
-# book page: Reading / My notes / Details
+# book page: Reading / My notes / Details (search first so the book is on screen)
+tap "Search title or author" ; sleep 1
+adb shell input text "Brief" ; sleep 2
+adb shell input keyevent 111 ; sleep 2
 tap "A Brief History in Time" ; sleep 4
 adb exec-out screencap -p > shot3-detail.png
 tapn "Reading" 1 ; sleep 2
