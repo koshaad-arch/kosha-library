@@ -395,8 +395,10 @@ Row(
                 },
               ),
               const SizedBox(width: 8),
-              Text(b.rating == 0 ? 'Tap to rate' : '${b.rating} / 5',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              Flexible(
+                child: Text(b.rating == 0 ? 'Tap to rate' : '${b.rating} / 5',
+                    overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
             ],
           ),
           Text('Tap the left half of a star for a half star.', style: TextStyle(color: muted, fontSize: 12)),
@@ -565,6 +567,7 @@ Row(
               Expanded(
                 child: DropdownButtonFormField<String>(
                   value: kFormats.contains(b.format) ? b.format : null,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Format'),
                   items: kFormats.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
                   onChanged: (v) {
