@@ -114,6 +114,7 @@ class LibraryStore extends ChangeNotifier {
   int pageSize = 24; // 0 = all
   int scrollTick = 0; // bumps when the shelf should jump to the book list
   String statsYear = '${DateTime.now().year}'; // or 'all'
+  int statsMonth = 0; // 0 = whole year, 1–12 = that month
   String genreFilter = '';
   SortBy sort = SortBy.title;
 
@@ -159,6 +160,28 @@ class LibraryStore extends ChangeNotifier {
   /// Books that joined a month because you read them, not because they were planned.
   final Set<String> tbrExtras = {};
 
+  /// Undo the 1 January move: books you were already reading that were pulled
+  /// out of last month's plan into this one go back to last month.
+  void _repairYearChange() {
+    final now = tbrThisMonth;
+    final list = tbrPlan[now];
+    if (list == null) return;
+    final d = TbrPlanner.dateOf(now);
+    final prev = TbrPlanner.keyOf(DateTime(d.year, d.month - 1));
+    final monthStart = DateTime(d.year, d.month);
+    for (final id in [...list]) {
+      final b = byId(id);
+      if (b == null || tbrExtras.contains(id)) continue;
+      final startedBefore = b.start != null && b.start!.isBefore(monthStart);
+      if (b.status == ReadStatus.reading && startedBefore) {
+        list.remove(id);
+        tbrPlan.putIfAbsent(prev, () => []).add(id);
+      }
+    }
+    tbrPlan.removeWhere((_, v) => v.isEmpty);
+    _scheduleSave();
+  }
+
   /// Puts books you're reading, or finished this month, into this month's plan.
   void syncThisMonth() {
     if (tbrPlan.isEmpty) return;
@@ -194,6 +217,9 @@ class LibraryStore extends ChangeNotifier {
     if (b.status == ReadStatus.read && b.end != null && TbrPlanner.keyOf(b.end!) != now) return;
     final at = tbrMonthOf(b.id);
     if (at == now) return;
+    // a book planned for an earlier month stays there (that month's record);
+    // only unplanned books, or ones planned for later, come to this month
+    if (at != null && at.compareTo(now) < 0) return;
     if (at != null) {
       tbrPlan[at]!.remove(b.id);
       tbrPlan.removeWhere((_, v) => v.isEmpty);
@@ -230,6 +256,10 @@ class LibraryStore extends ChangeNotifier {
     tbrExtras.addAll(prefs.getStringList('tbr_extras_v1') ?? []);
     final tp = prefs.getString('tbr_plan_v1');
     if (tp != null) tbrPlan = _decodePlan(tp);
+    if (!(prefs.getBool('tbr_yearfix_v1') ?? false)) {
+      _repairYearChange();
+      await prefs.setBool('tbr_yearfix_v1', true);
+    }
     syncThisMonth();
     loaded = true;
     notifyListeners();
@@ -634,6 +664,20 @@ class LibraryStore extends ChangeNotifier {
 
   void setStatsYear(String y) {
     statsYear = y;
+    statsMonth = 0;
+    notifyListeners();
+  }
+
+  void setStatsMonth(int m) {
+    statsMonth = statsMonth == m ? 0 : m;
+    notifyListeners();
+  }
+
+  /// Opens Stats on a given year.
+  void showYear(String y) {
+    statsYear = y;
+    statsMonth = 0;
+    tab = 5;
     notifyListeners();
   }
 

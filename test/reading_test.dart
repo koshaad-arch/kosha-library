@@ -93,6 +93,14 @@ void main() {
     expect(store.tbrExtras.contains('l'), false);
     store.setStatus(old, ReadStatus.read); // finished long ago: plan unchanged
     expect(store.tbrMonthOf('o'), null);
+    // a book planned for an earlier month stays there when you pick it up again
+    final prevKey = TbrPlanner.keyOf(DateTime(DateTime.now().year, DateTime.now().month - 1));
+    final lastMonth = Book(id: 'lm', title: 'Last month pick', author: 'L', pages: 100);
+    store.add(lastMonth);
+    store.tbrPlan[prevKey] = ['lm'];
+    store.setStatus(lastMonth, ReadStatus.reading);
+    expect(store.tbrMonthOf('lm'), prevKey);
+
     // books finished this month before the plan existed are picked up
     final done = Book(id: 'd', title: 'Done already', author: 'D', pages: 100, status: ReadStatus.read, end: DateTime.now());
     store.add(done);

@@ -233,47 +233,63 @@ class _Plan extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.read<LibraryStore>();
     final now = store.tbrThisMonth;
-    final past = months.where((m) => m.$1.compareTo(now) < 0).toList();
-    final rest = months.where((m) => m.$1.compareTo(now) >= 0).toList();
-    final carry = store.tbrUnfinishedPast;
+    final thisYear = now.substring(0, 4);
+    final years = {...months.map((m) => m.$1.substring(0, 4)), thisYear}.toList()..sort();
     final total = months.fold<int>(0, (s, m) => s + m.$2.length);
     final read = months.fold<int>(0, (s, m) => s + m.$2.where((b) => b.status == ReadStatus.read).length);
+    final carry = store.tbrUnfinishedPast;
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-          child: Row(children: [
-            Expanded(
-              child: Text('$read of $total read · ${months.length} months · ${store.tbrPerMonth} a month',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7))),
+    Widget yearList(String y) {
+      final ms = months.where((m) => m.$1.startsWith(y)).toList();
+      final yr = ms.fold<int>(0, (s, m) => s + m.$2.where((b) => b.status == ReadStatus.read).length);
+      final yt = ms.fold<int>(0, (s, m) => s + m.$2.length);
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 44, 10),
+            child: Text(
+              ms.isEmpty ? 'Nothing planned for $y yet.' : '$y: $yr of $yt read · whole plan: $read of $total · ${store.tbrPerMonth} a month',
+              style: TextStyle(color: muted),
             ),
-          ]),
-        ),
-        if (carry > 0)
-          Card(
-            color: const Color(0xFFFFF3DC),
-            child: ListTile(
-              leading: const Text('⏳', style: TextStyle(fontSize: 22)),
-              title: Text('$carry book${carry == 1 ? '' : 's'} from earlier months not read yet'),
-              trailing: TextButton(
-                onPressed: () {
-                  final n = store.rollOverTbr();
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text('Moved $n to ${TbrPlanner.label(now)}.')));
-                },
-                child: const Text('Move to this month'),
+          ),
+          if (y == thisYear && carry > 0)
+            Card(
+              color: const Color(0xFFFFF3DC),
+              child: ListTile(
+                leading: const Text('⏳', style: TextStyle(fontSize: 22)),
+                title: Text('$carry book${carry == 1 ? '' : 's'} from earlier months not read yet',
+                    style: const TextStyle(color: Color(0xFF3A2A20))),
+                trailing: TextButton(
+                  onPressed: () {
+                    final n = store.rollOverTbr();
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('Moved $n to ${TbrPlanner.label(now)}.')));
+                  },
+                  child: const Text('Move to this month'),
+                ),
               ),
             ),
+          for (final m in ms) _MonthCard(month: m.$1, books: m.$2, current: m.$1 == now),
+        ],
+      );
+    }
+
+    return DefaultTabController(
+      length: years.length,
+      initialIndex: years.indexOf(thisYear),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 44),
+          child: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [for (final y in years) Tab(text: y)],
           ),
-        for (final m in rest) _MonthCard(month: m.$1, books: m.$2, current: m.$1 == now),
-        if (past.isNotEmpty)
-          ExpansionTile(
-            title: Text('Earlier months (${past.length})'),
-            children: [for (final m in past.reversed) _MonthCard(month: m.$1, books: m.$2, current: false)],
-          ),
-      ],
+        ),
+        Expanded(child: TabBarView(children: [for (final y in years) yearList(y)])),
+      ]),
     );
   }
 }

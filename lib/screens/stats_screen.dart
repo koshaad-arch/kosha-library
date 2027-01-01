@@ -33,8 +33,11 @@ class StatsScreen extends StatelessWidget {
     var sel = store.statsYear;
     if (sel != 'all' && !years.contains(sel)) sel = '$thisYear';
     final allTime = sel == 'all';
-    final r = allTime ? read : read.where((b) => yOf(b) == sel).toList();
-    final lbl = allTime ? 'all time' : sel;
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    final mon = allTime ? 0 : store.statsMonth;
+    final yearBooks = allTime ? read : read.where((b) => yOf(b) == sel).toList();
+    final r = mon == 0 ? yearBooks : yearBooks.where((b) => b.end!.month == mon).toList();
+    final lbl = allTime ? 'all time' : (mon == 0 ? sel : '${monthNames[mon - 1]} $sel');
 
     Map<String, int> tally(Iterable<String> xs) {
       final m = <String, int>{};
@@ -61,9 +64,12 @@ class StatsScreen extends StatelessWidget {
         }))
         .firstOrNull;
     final favs = r.where((b) => b.fav).length;
-    final dnf = store.books
-        .where((b) => b.status == ReadStatus.dnf && (allTime || '${(b.end ?? b.start)?.year}' == sel))
-        .length;
+    final dnf = store.books.where((b) {
+      if (b.status != ReadStatus.dnf) return false;
+      final d = b.end ?? b.start;
+      if (allTime) return true;
+      return '${d?.year}' == sel && (mon == 0 || d!.month == mon);
+    }).length;
     final days = r
         .where((b) => b.start != null && b.end != null)
         .map((b) => b.end!.difference(b.start!).inDays)
@@ -83,7 +89,7 @@ class StatsScreen extends StatelessWidget {
       barLbls = ys.map((y) => "'${y.substring(2)}").toList();
     } else {
       barVals = List.filled(12, 0);
-      for (final b in r) {
+      for (final b in yearBooks) {
         barVals[b.end!.month - 1]++;
       }
       barLbls = 'JFMAMJJASOND'.split('');
@@ -138,6 +144,35 @@ class StatsScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (!allTime) ...[
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 38,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: const Text('Whole year'),
+                    selected: mon == 0,
+                    onSelected: (_) => store.setStatsMonth(0),
+                  ),
+                ),
+                for (var m = 1; m <= 12; m++)
+                  if ('$thisYear' != sel || m <= DateTime.now().month)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text('${monthNames[m - 1].substring(0, 3)}${barVals[m - 1] > 0 ? ' · ${barVals[m - 1]}' : ''}'),
+                        selected: mon == m,
+                        onSelected: (_) => store.setStatsMonth(m),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         const _Panel(title: 'Reading speed & habits', child: _SpeedPanel()),
         _Panel(
@@ -160,7 +195,7 @@ class StatsScreen extends StatelessWidget {
                   tile('$favs', 'new favourites'),
                   tile('$dnf', 'did not finish'),
                   tile(avgDays, 'avg days per book'),
-                  isThis ? tile('${r.length}/${store.goal}', 'reading goal') : tile(topGenre, 'top genre'),
+                  isThis && mon == 0 ? tile('${r.length}/${store.goal}', 'reading goal') : tile(topGenre, 'top genre'),
                 ],
               ),
               if (longest != null) fact('Longest', '${longest.title} · ${longest.pages} pages'),
@@ -177,7 +212,12 @@ class StatsScreen extends StatelessWidget {
         ),
         _Panel(
           title: allTime ? 'Books finished each year' : 'Finished each month, $sel',
-          child: _ColBars(values: barVals, labels: barLbls),
+          child: _ColBars(
+            values: barVals,
+            labels: barLbls,
+            selected: allTime ? -1 : mon - 1,
+            onTap: allTime ? (i) => store.setStatsYear(years.reversed.toList()[i]) : (i) => store.setStatsMonth(i + 1),
+          ),
         ),
         _Panel(
           title: 'How you rated them',
@@ -726,7 +766,9 @@ class _ImportPanel extends StatelessWidget {
 class _ColBars extends StatelessWidget {
   final List<int> values;
   final List<String> labels;
-  const _ColBars({required this.values, required this.labels});
+  final int selected; // -1 none
+  final void Function(int i)? onTap;
+  const _ColBars({required this.values, required this.labels, this.selected = -1, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -738,8 +780,12 @@ class _ColBars extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(values.length, (i) {
           final n = values[i];
+          final dim = selected >= 0 && selected != i;
           return Expanded(
-            child: Column(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap == null ? null : () => onTap!(i),
+              child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 if (n > 0) Text('$n', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
@@ -747,11 +793,12 @@ class _ColBars extends StatelessWidget {
                 Container(
                   height: 2 + 86 * n / mx,
                   margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(4)),
+                  decoration: BoxDecoration(color: dim ? bar.withValues(alpha: 0.3) : bar, borderRadius: BorderRadius.circular(4)),
                 ),
                 const SizedBox(height: 4),
-                Text(labels[i], style: const TextStyle(fontSize: 11, color: AppColors.mute)),
+                Text(labels[i], style: TextStyle(fontSize: 11, color: AppColors.mute, fontWeight: selected == i ? FontWeight.w800 : FontWeight.w400)),
               ],
+            ),
             ),
           );
         }),

@@ -241,6 +241,19 @@ class _Header extends StatelessWidget {
               ]),
             ),
           ),
+          if (store.readInYear(year - 1).isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => store.showYear('${year - 1}'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text('${year - 1}: ${store.readInYear(year - 1).length} books read  ›',
+                      style: const TextStyle(color: soft, fontSize: 13, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ),
           if (reading.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text('On the nightstand', style: serif(18, color: onPlum)),
