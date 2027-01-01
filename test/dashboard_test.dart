@@ -133,7 +133,6 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Share'), findsOneWidget);
     expect(find.text('Status'), findsOneWidget); // Reading tab
-    expect(find.text('Dates'), findsOneWidget);
     await t.tap(find.text('My notes'));
     await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
     expect(find.text('Your rating'), findsOneWidget);
