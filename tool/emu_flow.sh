@@ -16,7 +16,11 @@ adb push tool/sample_library.csv /sdcard/Download/my-library.csv
 adb shell monkey -p com.koshagandhi.kosha_library -c android.intent.category.LAUNCHER 1
 sleep 25
 # the emulator's own launcher sometimes says "isn't responding": close that first
-nodialog() { for k in 1 2 3; do dump; xy=$(python3 tool/tap_text.py /tmp/ui.xml "Wait") || return 0; adb shell input tap $xy; sleep 3; done; }
+nodialog() {
+  adb shell am force-stop com.google.android.apps.nexuslauncher; sleep 2
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
+  adb shell monkey -p com.koshagandhi.kosha_library -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
+}
 nodialog
 tap "Upload a CSV or Excel list" ; sleep 6
 tap "my-library" || { tap "Downloads"; sleep 3; tap "my-library"; }
