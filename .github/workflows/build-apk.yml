@@ -44,8 +44,16 @@ jobs:
           files: build/previews/*.png
           make_latest: false
       - name: Build APKs
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/upload.jks
+            printf 'storeFile=upload.jks\nstorePassword=%s\nkeyAlias=kosha\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+          fi
+          python3 tool/apply_signing.py 2>&1 | tee -a build.log
           flutter build apk --release 2>&1 | tee -a build.log
           flutter build apk --release --split-per-abi 2>&1 | tee -a build.log
       - name: Publish build log
