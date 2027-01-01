@@ -20,7 +20,7 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
-    final read = store.books.where((b) => b.status == ReadStatus.read).toList();
+    final read = store.read;
     final years = {for (final b in read) if (b.end != null) '${b.end!.year}'}.toList()..sort((a, b) => b.compareTo(a));
     final undated = read.where((b) => b.end == null).toList()..sort((a, b) => a.title.compareTo(b.title));
     final tabs = [...years, if (undated.isNotEmpty) 'No date'];
@@ -97,6 +97,16 @@ class _YearList extends StatelessWidget {
                     Stack(children: [
                       ClipRRect(borderRadius: BorderRadius.circular(5), child: BookCover(book: b, width: w, showReal: store.showCovers)),
                       if (b.fav) const Positioned(right: 4, top: 4, child: Text('♥', style: TextStyle(color: AppColors.rose, fontSize: 16))),
+                      if (b.status != ReadStatus.read)
+                        Positioned(
+                          left: 3,
+                          top: 3,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(color: const Color(0xFFFFC83D), borderRadius: BorderRadius.circular(4)),
+                            child: const Text('⚑', style: TextStyle(fontSize: 11, color: Colors.black)),
+                          ),
+                        ),
                     ]),
                     const SizedBox(height: 4),
                     Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -126,6 +136,27 @@ class _YearList extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4),
             child: Text('Goal: ${books.length} of ${store.goal}', style: TextStyle(color: muted)),
           ),
+        if (books.any((b) => b.status != ReadStatus.read))
+          Builder(builder: (context) {
+            final odd = books.where((b) => b.status != ReadStatus.read).toList();
+            return Card(
+              margin: const EdgeInsets.only(top: 10),
+              color: const Color(0xFFFFF3DC),
+              child: ListTile(
+                title: Text('${odd.length} ${odd.length == 1 ? 'has' : 'have'} a finish date but ${odd.length == 1 ? 'isn’t' : 'aren’t'} marked Read',
+                    style: const TextStyle(color: Color(0xFF3A2A20), fontSize: 14)),
+                subtitle: Text('They’re counted here. Marked with ⚑ below.', style: TextStyle(color: const Color(0xFF3A2A20).withValues(alpha: 0.7), fontSize: 12)),
+                trailing: TextButton(
+                  onPressed: () {
+                    for (final b in odd) {
+                      store.setStatus(b, ReadStatus.read);
+                    }
+                  },
+                  child: const Text('Mark them Read'),
+                ),
+              ),
+            );
+          }),
         if (undated)
           Padding(
             padding: const EdgeInsets.only(top: 6),

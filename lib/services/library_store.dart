@@ -354,6 +354,7 @@ class LibraryStore extends ChangeNotifier {
     b.status = s;
     final now = DateTime.now();
     if (s == ReadStatus.reading) b.start ??= now;
+    if (s == ReadStatus.tbr) b.end = null; // not read after all
     if (s == ReadStatus.read) {
       b.end ??= now;
       if (b.pages != null) b.currentPage = b.pages!;
@@ -740,7 +741,9 @@ class LibraryStore extends ChangeNotifier {
   List<Book> get owned => _books.where((b) => b.isOwned).toList();
 
   List<Book> get reading => _books.where((b) => b.status == ReadStatus.reading).toList();
-  List<Book> get read => _books.where((b) => b.status == ReadStatus.read).toList();
+  /// Books you've finished: marked Read, or given a finish date (not DNF).
+  static bool finished(Book b) => b.status == ReadStatus.read || (b.end != null && b.status != ReadStatus.dnf);
+  List<Book> get read => _books.where(finished).toList();
   List<Book> readInYear(int y) => read.where((b) => b.end?.year == y).toList();
   int get pagesRead => read.fold(0, (s, b) => s + (b.pages ?? 0));
 

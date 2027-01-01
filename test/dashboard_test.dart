@@ -88,6 +88,8 @@ void main() {
     store.add(Book(id: '3', title: 'November read', author: 'C', status: ReadStatus.read, end: DateTime(2026, 11, 3)));
     store.add(Book(id: '4', title: 'No date read', author: 'D', status: ReadStatus.read));
     store.add(Book(id: '5', title: 'Unread', author: 'E'));
+    store.add(Book(id: '6', title: 'Dated but not marked', author: 'F', end: DateTime(2026, 12, 12)));
+    store.add(Book(id: '7', title: 'Gave up', author: 'G', status: ReadStatus.dnf, end: DateTime(2026, 12, 1)));
     t.view.physicalSize = const Size(1080, 2400);
     t.view.devicePixelRatio = 2.75;
     addTearDown(t.view.reset);
@@ -96,7 +98,9 @@ void main() {
       child: const MaterialApp(home: HistoryScreen(year: '2026')),
     ));
     await t.pump(const Duration(seconds: 1));
-    expect(find.text('2026 · 2'), findsOneWidget);
+    expect(find.text('2026 · 3'), findsOneWidget); // includes the dated one, not the DNF
+    expect(find.textContaining('finish date but'), findsOneWidget);
+    expect(find.text('Gave up'), findsNothing);
     expect(find.text('2025 · 1'), findsOneWidget);
     expect(find.text('No date · 1'), findsOneWidget);
     expect(find.text('December'), findsOneWidget);
